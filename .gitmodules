@@ -1,0 +1,3 @@
+[submodule "lightcurvelynx"]
+	path = lightcurvelynx
+	url = https://github.com/jacob-hjortlund/lightcurvelynx.git

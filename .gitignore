@@ -11,5 +11,3 @@ results/*
 !results/.gitkeep
 runtime_config.toml
 
-# upstream clone (https://github.com/jacob-hjortlund/lightcurvelynx), not vendored
-/lightcurvelynx/
