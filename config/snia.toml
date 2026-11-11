@@ -1,0 +1,41 @@
+# SN Ia population parameters from ZTF SN Ia DR2 standardization papers:
+#  - alpha, beta, M_B, sigma_int, cosmology: Ginolin et al. 2024 (arXiv:2406.02072)
+#    and the LightCurveLynx ZTF DR2 validation paper (arXiv:2604.07134)
+#  - x1 bimodal distribution: Ginolin et al. 2024 (arXiv:2405.20965), Table 1
+#  - c distribution (Gaussian convolved with a one-sided exponential dust tail):
+#    Ginolin et al. 2024 (arXiv:2406.02072), Eq. 1 & Table 1
+# NOTE: values were transcribed from a literature lookup, not read directly off
+# the papers' tables — re-check against the published tables before relying on
+# them for science-grade work.
+
+[model]
+class = "snia"
+source = "salt2-h17"
+
+redshift_low = 0.002
+redshift_high = 0.7
+H0 = 70.0
+omega_m = 0.315
+
+# x1: bimodal Gaussian mixture (low-stretch + high-stretch modes)
+x1_low_mean = -1.25
+x1_low_std = 0.73
+x1_high_mean = 0.42
+x1_high_std = 0.54
+x1_low_weight = 0.6
+
+# c: Gaussian core convolved with a one-sided exponential (dust reddening) tail
+c_mean = -0.085
+c_sigma = 0.030
+c_tau = 0.155
+
+m_abs_mean = -19.08
+m_abs_std = 0.17
+alpha = 0.16
+beta = 3.05
+
+time_extrapolation_days = 50.0
+rest_time_window_offset = [-50, 100]
+
+[output]
+results_dir = "results/snia"

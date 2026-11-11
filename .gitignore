@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.ipynb_checkpoints/
+.venv/
+venv/
+.DS_Store
+
+# simulation outputs and generated runtime configs
+results/*
+!results/.gitkeep
+runtime_config.toml
+
+# upstream clone (https://github.com/jacob-hjortlund/lightcurvelynx), not vendored
+/lightcurvelynx/

@@ -1,0 +1,17 @@
+config_version = 1
+
+[survey]
+name = "LSST"
+num_days = 1000
+start_mjd = 60676.0
+filters = ["g", "r", "i", "z"]
+ra = 150.0
+dec = -30.0
+
+[passbands]
+preset = "LSST"
+table_dir = "data/passbands"
+
+[output]
+results_dir = "results"
+n_samples = 1000

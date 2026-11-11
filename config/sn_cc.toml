@@ -1,0 +1,21 @@
+# Core-collapse SN (Type II-P) using a Nugent template. Peak absolute magnitude
+# mean/scatter are approximate literature-typical values (e.g. Richardson et al.
+# 2014), not fit to a specific survey sample the way the SN Ia config is —
+# revisit if you need a more rigorous CC SN population model.
+
+[model]
+class = "core_collapse"
+source = "nugent-sn2p"
+redshift_low = 0.002
+redshift_high = 0.7
+H0 = 70.0
+omega_m = 0.315
+m_abs_mean = -17.0
+m_abs_std = 1.0
+band = "bessellb"
+magsys = "ab"
+time_extrapolation_days = 50.0
+rest_time_window_offset = [-20, 100]
+
+[output]
+results_dir = "results/sn_cc"

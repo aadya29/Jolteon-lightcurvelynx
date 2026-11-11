@@ -1,0 +1,17 @@
+[project]
+name = "jolteon-lightcurvelynx"
+version = "0.1.0"
+description = "Light curve simulation pipeline (lightcurvelynx) driven by a hyrax-style config system"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "lightcurvelynx",
+    "hyrax",
+]
+
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
