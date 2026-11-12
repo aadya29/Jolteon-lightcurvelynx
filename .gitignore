@@ -6,8 +6,16 @@ __pycache__/
 venv/
 .DS_Store
 
+# OpSim cadence databases and SFD dust maps (hundreds of MB; downloaded on first use,
+# see [survey.opsim] and [mw_dust] in config/base.toml)
+data/opsim/
+data/dustmaps/
+
 # simulation outputs and generated runtime configs
 results/*
 !results/.gitkeep
 runtime_config.toml
 
+
+# run logs (scripts write logs/<name>_<time>.log; follow logs/<name>_latest.log)
+logs/

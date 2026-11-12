@@ -1,0 +1,52 @@
+# Strongly lensed SN Ia: the BayeSN G26x SN Ia population of snia_bayesn.toml behind an
+# SIE + external shear lens.
+# Each sampled system is solved with caustics (CausticsStrongLensSystem) and expanded into one
+# light curve per image (ResolvedStrongLensModel), so `n_samples` counts lens systems and the
+# output has one row per image (group by lensed.system_id).
+#
+# NOTE: the lens priors below are simple placeholder ranges typical of galaxy-scale lenses
+# (Einstein radii ~0.5-1.5", z_l a fraction of z_s), not a lens population model with a
+# realistic lensing rate / optical-depth weighting. Use `lens_system.area` (the caustic
+# cross-section, arcsec^2) to reweight systems if you need population-level statistics.
+
+extends = "snia_bayesn.toml"
+
+[survey]
+# For source = "fake" only (OpSim already observes all of ugrizy): add y, since above
+# z ~ 0.9 only i/z/y stay inside G26x's 2800 A blue limit.
+filters = ["g", "r", "i", "z", "y"]
+
+[model]
+class = "lensed_snia"
+
+# Source (SN Ia) redshift range.
+redshift_low = 0.2
+redshift_high = 1.2
+
+[lens]
+# Lens redshift = z_l_fraction * z_s, so z_l < z_s for every system.
+z_l_fraction_low = 0.2
+z_l_fraction_high = 0.7
+
+# SIE: Einstein radius (arcsec), axis ratio, position angle (rad)
+rein_low = 0.5
+rein_high = 1.5
+q_low = 0.4
+q_high = 0.95
+phi_low = 0.0
+phi_high = 3.141592653589793
+
+# External shear components ~ Normal(0, shear_std)
+shear_std = 0.05
+
+# caustics mesh / image solving. fov (arcsec) = fov_per_rein * Rein, so the starting mesh
+# always encloses the critical curves.
+fov_per_rein = 5.0
+init_res = 32
+min_img_sep = 0.01
+max_images = 5
+
+[output]
+# Must differ from snia.toml's, which this config would otherwise inherit.
+results_dir = "results/lensed_snia"
+n_samples = 1000

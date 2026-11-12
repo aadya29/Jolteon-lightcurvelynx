@@ -1,0 +1,12 @@
+{
+  "created": "2026-11-12",
+  "source": "https://github.com/Nikki1510/lensed_supernova_simulator_tool",
+  "source_commit": "bf197ac",
+  "files": [
+    "lensed_SN_catalog/Baselinev3_0_doubles.pkl",
+    "lensed_SN_catalog/Baselinev3_0_quads.pkl"
+  ],
+  "permission": "used with the author's (N. Arendse) permission, as stated by the project owner on 2026-11-12; the repository itself carries no licence",
+  "population": "lensed SNe Ia from the Wojtak et al. (2019) joint (z_lens, z_SN, theta_E) sample (z_SN < 1.5, theta_E > 0.05\"), PEMD lenses, LSST Baseline v3.0; DETECTED systems only (peak-detectability check plus at least one of the multiplicity/magnification methods). 5,000 doubles and 5,000 quads by construction, so the double/quad ratio is not physical.",
+  "n_rows": 10000
+}

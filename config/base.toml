@@ -2,11 +2,66 @@ config_version = 1
 
 [survey]
 name = "LSST"
+# "opsim": real Rubin cadence from [survey.opsim] (all bands it observes; objects placed
+#          uniformly over the footprint, t0 uniform across its time span).
+# "fake":  toy table, one visit per day for num_days from start_mjd at a single pointing
+#          (ra, dec), cycling through `filters`. Fast, for quick tests.
+source = "opsim"
+
+# Used only by source = "fake".
 num_days = 1000
 start_mjd = 60676.0
 filters = ["g", "r", "i", "z"]
 ra = 150.0
 dec = -30.0
+
+[survey.opsim]
+# Downloaded on first use if missing (~740 MB; data/opsim/ is git-ignored).
+path = "data/opsim/baseline_v5.3.7_10yrs.db"
+url = "https://s3df.slac.stanford.edu/data/rubin/sim-data/sims_featureScheduler_runs5.3/baseline/baseline_v5.3.7_10yrs.db"
+# Optionally keep only the first N years of visits (faster to load and simulate). Omit for all 10.
+# years = 1
+
+[mw_dust]
+# Milky Way extinction at each object's (ra, dec): E(B-V) from the SFD (1998) map, rescaled by
+# 0.86 (Schlafly & Finkbeiner 2011), with an `extinction`-package law applied in the observer frame.
+# Maps (~160 MB) are downloaded to map_dir on first use (data/dustmaps/ is git-ignored).
+enabled = true
+map_dir = "data/dustmaps/sfddata-master"
+law = "fitzpatrick99"
+r_v = 3.1
+
+[imaging]
+# Postage stamps per visit (run_images.py; see src/jolteon_lightcurvelynx/imaging.py).
+stamp_pixels = 64   # at the survey pixel scale (0.2"/pixel for LSST) -> 12.8" stamps
+oversample = 5      # sub-pixels per pixel side for rendering galaxy light before the PSF
+seed = 0            # galaxy draws and pixel noise are seeded by (seed, object/system id)
+template_coadd = 20 # template = coadd of this many visits per band: one noise field per band with
+                    # variance = single-visit background variance / template_coadd
+
+# PLACEHOLDER galaxy light: Sersic profiles, absolute r magnitudes + distance modulus, fixed
+# observed colours (m_band - m_r) and NO k-correction. Fine for geometry and blending; replace
+# with an SED-based model before using galaxy fluxes quantitatively.
+[imaging.host]
+sersic_n = 1.0
+re_kpc_low = 1.0
+re_kpc_high = 5.0
+q_low = 0.3
+q_high = 1.0
+abs_mag_r_mean = -20.5
+abs_mag_r_std = 1.0
+colour_minus_r = { u = 1.2, g = 0.5, r = 0.0, i = -0.25, z = -0.4, y = -0.5 }
+
+[imaging.lens_galaxy]
+# Lensed systems only. Centre, axis ratio and angle follow the SIE mass.
+sersic_n = 4.0
+re_kpc_low = 2.0
+re_kpc_high = 8.0
+q_low = 0.4   # unused (q comes from the SIE); kept so the table has the host's shape
+q_high = 1.0
+abs_mag_r_mean = -22.0
+abs_mag_r_std = 0.5
+colour_minus_r = { u = 2.5, g = 1.0, r = 0.0, i = -0.4, z = -0.7, y = -0.9 }
 
 [passbands]
 preset = "LSST"

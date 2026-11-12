@@ -1,0 +1,30 @@
+# Strongly lensed SN Ia with lens systems drawn from the SLSim population table: BayeSN G26x SNe
+# (snia_bayesn.toml population) behind SIE + external shear + line-of-sight convergence lenses.
+# One table row per system, drawn with probability `prob` (SN Ia rate hosted by the lensed galaxy;
+# no detectability weighting). The row sets z_s, z_l, the lens mass and the lens and host light;
+# caustics solves the images for a source position drawn inside the multiple-imaging region.
+
+extends = "lensed_snia.toml"
+
+[model]
+class = "lensed_snia_slsim"
+
+[lens.slsim]
+# Output of scripts/combine_lens_tables.py.
+table = "data/lens_population/slsim_lensed_snia_rates.csv"
+# Reweight the drawn systems so their joint (z_l, z_s, theta_E) follows this sample; everything else
+# stays SLSim's, conditional on those (sigma_v, mass shape, shear, lens and host light). N. Arendse's
+# lensed SN Ia catalogue (used with permission; scripts/extract_arendse_redshifts.py): Wojtak et al.
+# (2019) redshifts and Einstein radii, z_s < 1.5, but only DETECTED systems, so this brings in her
+# detection selection. Replace with the Wojtak et al. sample itself when available, or remove
+# `target` for SLSim's own (SN-rate-weighted) population.
+target = "data/lens_population/arendse_lensed_snia_zl_zs.csv"
+target_columns = ["z_lens", "z_source", "theta_E"]
+
+[lens]
+# caustics mesh: starting fov = max(fov_per_rein x theta_E, fov_min) arcsec
+fov_per_rein = 5.0
+fov_min = 1.0
+
+[output]
+results_dir = "results/lensed_snia_slsim"

@@ -15,6 +15,9 @@ from lightcurvelynx.math_nodes.np_random import NumpyRandomFunc
 from lightcurvelynx.models.sncosmo_models import SncosmoWrapperModel
 from lightcurvelynx.utils.extrapolate import LinearDecay
 
+from jolteon_lightcurvelynx.effects import add_mw_dust
+from jolteon_lightcurvelynx.models.base import build_sky_and_time
+
 
 class AmplitudeFromRedshift(FunctionNode):
     def __init__(self, redshift, m_abs, source_name, band="bessellb", magsys="ab", H0=73.0, Omega_m=0.3, **kwargs):
@@ -48,7 +51,6 @@ class AmplitudeFromRedshift(FunctionNode):
 
 def build_model(config: dict) -> SncosmoWrapperModel:
     model_cfg = config["model"]
-    survey_cfg = config["survey"]
 
     redshift_sampler = NumpyRandomFunc("uniform", low=model_cfg["redshift_low"], high=model_cfg["redshift_high"])
     m_abs_func = NumpyRandomFunc("normal", loc=model_cfg["m_abs_mean"], scale=model_cfg["m_abs_std"])
@@ -63,17 +65,15 @@ def build_model(config: dict) -> SncosmoWrapperModel:
         Omega_m=model_cfg["omega_m"],
     )
 
-    start_mjd = survey_cfg["start_mjd"]
-    t0_func = NumpyRandomFunc("uniform", low=start_mjd, high=start_mjd + survey_cfg["num_days"])
     time_extrapolation = LinearDecay(model_cfg["time_extrapolation_days"])
 
-    return SncosmoWrapperModel(
+    model = SncosmoWrapperModel(
         model_cfg["source"],
-        t0=t0_func,
+        # ra, dec, t0 follow the configured survey (fixed pointing, or OpSim footprint + time span).
+        **build_sky_and_time(config),
         amplitude=amplitude_func,
-        ra=survey_cfg["ra"],
-        dec=survey_cfg["dec"],
         redshift=redshift_sampler,
         node_label="source",
         time_extrapolation=time_extrapolation,
     )
+    return add_mw_dust(model, config)
