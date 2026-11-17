@@ -148,8 +148,26 @@ If the precompiled libraries fail to load (glibc/CUDA mismatch), compile them: C
 compiler (the authors used GCC 12), then from `../microlensing` run `source compile` (it targets
 `sm_80`; edit `-arch`/`-code` in `compile` for other GPUs, e.g. `compute_90`/`sm_90` for H100) and
 reinstall with `pip install -e .`. The repository's `examples/` notebooks (`ipm_example.ipynb`,
-`lightcurves/supernovae.ipynb`) are the next things to try. The plan for wiring microlensing into the
-simulations is in [TODO.md](TODO.md) (section 2).
+`lightcurves/supernovae.ipynb`) are the next things to try.
+
+`cupy` (`pip install cupy-cuda12x` in the `microlensing` env) does the source-profile convolutions on
+the GPU.
+
+### Building the microlensing library
+
+The simulation never imports the microlensing package; it reads a library file. Build it once per
+grid (`config/microlensing_library.toml`), on GPUs:
+
+```bash
+python scripts/make_microlensing_library.py --list | head -1   # number of (kappa, gamma, kappa_*/kappa) cells
+mkdir -p logs
+sbatch scripts/submit_microlensing_library.sh                  # 40 H100 tasks; resubmit to resume
+python scripts/make_microlensing_library.py --combine           # -> data/microlensing/library.npz
+```
+
+Then set `[microlensing] enabled = true` in `config/lensed_snia_slsim.toml`. Each image then records
+`microlensing.kappa`, `gamma`, `kappa_star`, `cell` and `rate` and `lensed.ml_track`, so its
+microlensing curve can be regenerated from the library. The design is in [TODO.md](TODO.md) (section 2).
 
 ## 7. Regenerating the SLSim lens table (optional)
 

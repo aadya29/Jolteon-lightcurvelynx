@@ -151,6 +151,74 @@ def build_row_sampler(config: dict) -> WeightedTableSampler:
     return WeightedTableSampler(table, weights=table["prob"], node_label=ROW_LABEL)
 
 
+def sigma_crit_msun_arcsec2(z_l, z_s, H0, omega_m):
+    """Critical surface density Sigma_crit = c^2 D_s / (4 pi G D_l D_ls), in M_sun per arcsec^2 at the lens."""
+    import astropy.units as u
+    from astropy import constants
+    from astropy.cosmology import FlatLambdaCDM
+
+    cosmo = FlatLambdaCDM(H0=H0, Om0=omega_m)
+    d_l = cosmo.angular_diameter_distance(z_l)
+    d_s = cosmo.angular_diameter_distance(z_s)
+    d_ls = cosmo.angular_diameter_distance(z_l, z_s)
+    sigma = constants.c**2 / (4.0 * np.pi * constants.G) * d_s / (d_l * d_ls)
+    per_arcsec2 = sigma * (d_l * (1.0 * u.arcsec).to(u.rad).value) ** 2
+    return per_arcsec2.to(u.M_sun).value
+
+
+def theta_star_src_km(z_l, z_s, H0, omega_m, m_msun=1.0):
+    """Einstein radius of an ``m_msun`` point lens projected to the source plane, in km:
+    sqrt(4 G m / c^2 * D_s D_ls / D_l) (the microlensing package's ``theta_star_physical``)."""
+    import astropy.units as u
+    from astropy import constants
+    from astropy.cosmology import FlatLambdaCDM
+
+    cosmo = FlatLambdaCDM(H0=H0, Om0=omega_m)
+    d_l = cosmo.angular_diameter_distance(z_l)
+    d_s = cosmo.angular_diameter_distance(z_s)
+    d_ls = cosmo.angular_diameter_distance(z_l, z_s)
+    r = np.sqrt(4.0 * constants.G * m_msun * u.M_sun / constants.c**2 * d_s * d_ls / d_l)
+    return r.to(u.km).value
+
+
+def image_lensing_quantities(image_x, image_y, all_image_x, all_image_y, convergences, shear_1, shear_2,
+                             z_l, z_s, m_star, light_q, light_phi, light_n, light_re, H0, omega_m):
+    """Per-image (kappa_tot, gamma, kappa_star) for microlensing.
+
+    kappa_tot and gamma = hypot(shear_1, shear_2) are caustics' values at the image (the system's
+    fixed-width arrays, matched to this image by position, since images are re-sorted by arrival time).
+    kappa_star is the lens's stellar mass (``lens_M_star``) spread with the lens-light Sersic profile
+    (same caustics convention as the images' lens light), over Sigma_crit; capped at kappa_tot.
+    Works on one image (scalars) or a vector of image rows.
+    """
+    from jolteon_lightcurvelynx.imaging import sersic_unit_flux
+
+    x, y = np.atleast_1d(image_x).astype(float), np.atleast_1d(image_y).astype(float)
+    all_x, all_y = np.atleast_2d(all_image_x).astype(float), np.atleast_2d(all_image_y).astype(float)
+    dist = np.nan_to_num(np.hypot(all_x - x[:, None], all_y - y[:, None]), nan=np.inf)
+    col = np.argmin(dist, axis=1)
+    rows = np.arange(len(x))
+
+    def pick(values):
+        return np.atleast_2d(values).astype(float)[rows, col]
+
+    kappa = pick(convergences)
+    gamma = np.hypot(pick(shear_1), pick(shear_2))
+
+    params = [np.broadcast_to(np.asarray(v, dtype=float), x.shape)
+              for v in (z_l, z_s, m_star, light_q, light_phi, light_n, light_re)]
+    kappa_star = np.empty_like(x)
+    for i in range(len(x)):
+        zl, zs, ms, q, phi, n, re = (p[i] for p in params)
+        surface = ms * float(sersic_unit_flux(x[i], y[i], x0=0.0, y0=0.0, q=q, phi=phi, n=n, re=re))
+        kappa_star[i] = surface / sigma_crit_msun_arcsec2(zl, zs, H0, omega_m)
+    kappa_star = np.clip(kappa_star, 0.0, np.maximum(kappa, 0.0))
+
+    if np.ndim(image_x) == 0:
+        return kappa[0], gamma[0], kappa_star[0]
+    return kappa, gamma, kappa_star
+
+
 def build_slsim_lens_system(config: dict, rows: WeightedTableSampler, source, node_label: str):
     """CausticsStrongLensSystem for the row drawn by ``rows``; the source must sit at ``rows.z_s``."""
     lens_cfg = config["lens"]

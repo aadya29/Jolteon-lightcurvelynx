@@ -109,7 +109,11 @@ def build_lensed_snia_slsim(config: dict) -> ResolvedStrongLensModel:
     """
     from jolteon_lightcurvelynx.lens_population import build_row_sampler, build_slsim_lens_system
 
+    from jolteon_lightcurvelynx.effects import add_microlensing
+
     rows = build_row_sampler(config)
     source = snia.build_model(config, redshift=rows.z_s)
     system = build_slsim_lens_system(config, rows, source, node_label=SYSTEM_LABEL)
-    return ResolvedStrongLensModel(source, **system.resolved_inputs(), node_label=LENSED_LABEL)
+    model = ResolvedStrongLensModel(source, **system.resolved_inputs(), node_label=LENSED_LABEL)
+    # Last: it links to per-image values (see ResolvedStrongLensModel's sampling notes).
+    return add_microlensing(model, config, system, rows)

@@ -28,3 +28,18 @@ fov_min = 1.0
 
 [output]
 results_dir = "results/lensed_snia_slsim"
+
+[microlensing]
+# Microlensing by stars in the lens galaxy, per SN image (effects.add_microlensing): kappa_star from
+# the row's stellar mass (lens_M_star, lens-light Sersic) at the image, the nearest cell of the
+# precomputed library (config/microlensing_library.toml, built on a GPU), one random track per image.
+# Off until the library has been built.
+enabled = false
+library = "data/microlensing/library.npz"
+# Photosphere: Gaussian with half-light radius v_phot * (rest phase + t_rise) * (lambda_rest / lambda_ref)^radius_power.
+v_phot_kms = 1.0e4
+t_rise = 18.0          # rest-frame days from explosion to t0 (BayeSN t0 = B-band peak)
+lambda_ref = 5000.0    # Angstrom
+# PLACEHOLDER chromaticity: < 0 makes bluer light come from a larger radius (UV line blanketing).
+# Calibrate against SN Ia specific-intensity profiles (e.g. Goldstein et al. 2018; Huber et al. 2019).
+radius_power = -0.5

@@ -10,6 +10,8 @@ venv/
 # see [survey.opsim] and [mw_dust] in config/base.toml)
 data/opsim/
 data/dustmaps/
+# Microlensing library and its per-cell parts (hundreds of MB; scripts/make_microlensing_library.py)
+data/microlensing/
 
 # simulation outputs and generated runtime configs
 results/*

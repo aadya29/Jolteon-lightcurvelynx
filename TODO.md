@@ -29,24 +29,27 @@ Tool: **github.com/jacob-hjortlund/microlensing** (branch `development`): Jacob'
 Weisenbach's `microlensing` (upstream development plus "make `microlensing.lib` a regular package"
 and Linux libraries rebuilt for glibc 2.17). AGPL-3.0. Cite Weisenbach (2025), MNRAS 541, 281
 (magnification maps) and MNRAS 541, 3341 (caustics, caustic crossings).
-- [ ] **GPU access**: map generation (IPM + FMM) is CUDA-only, compute capability >= 8.0, prebuilt
-      libraries for Linux x86-64 / Windows; it cannot run on the MacBook. Decide the machine
-      (cluster with an NVIDIA GPU).
-- [ ] Per SN image, the map inputs: kappa_tot and shear from caustics (`lens_system.convergences`,
-      `shear_1`, `shear_2`, already saved) and kappa_* (stellar fraction), e.g. from SLSim's
-      `Lens.kappa_star()` or a stellar-mass-to-light model; plus the stellar mass function and
-      microlens mass (sets theta_* in the source plane).
-- [ ] Light curves: `Lightcurves.lightcurves.changing_source` with an expanding Gaussian or uniform
-      disk (photosphere ~1e4 km/s in units of theta_*,src); wavelength-dependent radius for
-      chromatic mu(t, lambda).
-- [ ] Precompute a **library of mu(phase, lambda) curves** on a grid of (kappa_tot, gamma, kappa_*/kappa,
-      z_l, z_s) on the GPU machine; the simulation on the Mac draws from it (keeps the AGPL code a
-      separate tool rather than a dependency of this package).
-- [ ] Apply per image in lightcurvelynx: a rest-frame effect on the `ResolvedStrongLensModel` image
-      (multiplying the macro-magnified SED by mu(phase, lambda), as the package's sncosmo
-      `ChromaticMicrolensing` effect does); sampled per image, added last (see the wrapper's notes).
-- [ ] Use the same mu in the images (`imaging.py` takes the light-curve fluxes, so it follows
-      automatically if applied in lightcurvelynx).
+- [x] **GPU access**: Illinois Campus Cluster, H100 nodes in `secondary` (4 h) / `scavenger`
+      (`scripts/submit_microlensing_library.sh`); `microlensing` conda env (CLUSTER_SETUP.md section 6).
+- [x] Per SN image, the map inputs: kappa_tot and gamma from caustics, kappa_* from the row's
+      `lens_M_star` spread with the lens-light Sersic profile over Sigma_crit
+      (`lens_population.image_lensing_quantities`), capped at kappa_tot.
+- [x] **Library** (`scripts/make_microlensing_library.py`, `config/microlensing_library.toml`): per
+      (kappa, gamma, kappa_*/kappa) cell, an IPM map (Kroupa 0.08-1.5 M_sun) and 1000 tracks
+      mu(r)/<mu> versus Gaussian half-light radius r in theta_*(1 M_sun). Redshifts are not a grid
+      axis: they only set theta_*,src, applied at simulation time.
+- [x] **Effect** (`effects.ChromaticMicrolensing`, `add_microlensing`): observer-frame effect on
+      `ResolvedStrongLensModel`, sampled per image (nearest same-type cell, one random track), radius
+      v_phot (phase + t_rise) (lambda_rest/lambda_ref)^radius_power / theta_*,src; `[microlensing]`
+      in `config/lensed_snia_slsim.toml`. Images follow automatically (they take the light-curve fluxes).
+- [ ] **Build the library** on the GPUs, then set `[microlensing] enabled = true`. First check the
+      grid covers the population's (kappa, gamma, kappa_*/kappa) and the map resolution/size against
+      the radii the population needs.
+- [ ] **Calibrate chromaticity**: `radius_power = -0.5` is a placeholder; replace it with radii from
+      SN Ia specific-intensity profiles (e.g. Goldstein et al. 2018; Huber et al. 2019), possibly
+      phase-dependent (a table rather than a power law).
+- [ ] Near-critical images (|mu| > 1/det_min = 25) and central maxima: the first use the nearest
+      cell further from the critical curve; the second get no microlensing.
 
 ### 3. Millilensing (dark-matter subhalos and line-of-sight halos)
 - [ ] Add subhalo and line-of-sight halo populations: SLSim's `Lens.add_subhalos()` (via pyHalo) and
@@ -74,8 +77,9 @@ and Linux libraries rebuilt for glibc 2.17). AGPL-3.0. Cite Weisenbach (2025), M
 
 ## Images
 
-- [ ] **Galaxy colours**: SLSim gives g r i z y magnitudes; u falls back to g. Consider SED-based
-      colours, and check lens/host light conventions on a few systems visually.
+- [x] **Galaxy colours (u band)**: the SLSim table now has u from the same SkyPy kcorrect SEDs as
+      g r i z y (regenerated 2026-11-17, same lenses; see DESIGN_NOTES.md).
+- [ ] Check the lens/host light conventions on a few systems visually.
 - [ ] **PSF**: Gaussian with FWHM = seeing; consider a Moffat/double-Gaussian PSF and the OpSim rotator
       angle.
 - [ ] **Template**: currently ideal PSF matching (galaxy model with each epoch's PSF + coadd noise);
