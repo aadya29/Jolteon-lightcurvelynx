@@ -50,10 +50,30 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from jolteon_lightcurvelynx.runlog import Progress, start_log  # noqa: E402
 
-BANDS = ["g", "r", "i", "z", "y"]
+BANDS = ["u", "g", "r", "i", "z", "y"]  # u: see _add_u_magnitudes
 MAX_IMAGES = 5
 HOST_WINDOW = 0.05  # SLSim's SN-host redshift window half-width (supernovae_host_match.py)
 SN_HOST_MASS_EXPONENT = 0.74  # Sullivan et al. 2006
+
+
+def _add_u_magnitudes(table, cosmology):
+    """Add ``mag_u`` to a SkyPy galaxy table, computed exactly as SkyPy computes its g r i z y.
+
+    The pipeline runs with g r i z y only, because SkyPy's kcorrect templates cannot give u above
+    z ~ 4.09 and the catalogue reaches z ~ 4.8. SLSim's ExtendedKCorrectTemplates (zero flux below
+    600 A rest-frame) are SkyPy's templates wherever those cover a band; calling them on the whole
+    table (same coefficients, redshifts, stellar masses and redshift-grid interpolation) reproduces
+    the catalogue's g to 1e-10 mag. No random numbers are drawn, so the lenses are unchanged.
+    """
+    from slsim.Pipelines.skypy_pipeline import kcorrect
+
+    mags = kcorrect.apparent_magnitudes(
+        np.asarray(table["coeff"]), np.asarray(table["z"]), ["lsst2016-u", "lsst2016-g"], cosmology,
+        stellar_mass=np.asarray(table["stellar_mass"]),
+    )
+    if not np.allclose(mags[:, 1], np.asarray(table["mag_g"]), rtol=0.0, atol=1e-6):
+        raise RuntimeError("Recomputed g does not match the SkyPy catalogue; u would be inconsistent.")
+    table["mag_u"] = mags[:, 0]
 
 
 def _pad(values, n=MAX_IMAGES):
@@ -84,6 +104,8 @@ def run_realization(args):
 
     pipe = pipelines.SkyPyPipeline(skypy_config=None, sky_area=sky_area, filters=None)
     red, blue = pipe.red_galaxies, pipe.blue_galaxies
+    for table in (red, blue):
+        _add_u_magnitudes(table, pipe._pipeline["cosmology"])
     red["galaxy_type"], blue["galaxy_type"] = "red", "blue"  # GalaxyDeflectors would add these in place
     all_galaxies = vstack([red, blue])
 

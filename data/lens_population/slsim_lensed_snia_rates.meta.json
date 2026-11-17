@@ -1,7 +1,7 @@
 {
   "runs": {
     "slsim_gg_lenses_zA.csv": {
-      "created": "2026-11-12",
+      "created": "2026-11-17",
       "n_lenses": 1528,
       "n_realizations": 300,
       "area_per_realization_deg2": 0.1,
@@ -325,7 +325,7 @@
       "slsim_commit": "1cfe300b",
       "weights": "w_rate = SN Ia rate hosted by the source galaxy (Oguri & Marshall 2010 rate, 1/(1+z), host M*^0.74 within z+/-0.05); relative scale only",
       "lens_plane": "lenstronomy images/magnifications/delays at the host centre (SLSim convention)",
-      "seconds": 2708
+      "seconds": 642
     }
   },
   "strata_area_deg2": {
