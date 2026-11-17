@@ -38,6 +38,16 @@ oversample = 5      # sub-pixels per pixel side for rendering galaxy light befor
 seed = 0            # galaxy draws and pixel noise are seeded by (seed, object/system id)
 template_coadd = 20 # template = coadd of this many visits per band: one noise field per band with
                     # variance = single-visit background variance / template_coadd
+# PSF: round, FWHM = each visit's seeing. "moffat" or "gaussian". beta = 4.765 is the Moffat that best
+# matches a Kolmogorov atmospheric profile (Trujillo et al. 2001); smaller beta gives heavier wings.
+psf = "moffat"
+moffat_beta = 4.765
+# Template PSF per band: FWHM = this quantile of the band's seeing (a coadd of the better-seeing visits).
+template_seeing_quantile = 0.2
+# Difference images: kernel (2 * kernel_half_pixels + 1)^2 pixels mapping the template PSF onto each
+# visit's PSF, fitted by least squares with a small ridge term (relative to the mean diagonal).
+kernel_half_pixels = 7
+kernel_regularization = 1e-6
 
 # PLACEHOLDER galaxy light: Sersic profiles, absolute r magnitudes + distance modulus, fixed
 # observed colours (m_band - m_r) and NO k-correction. Fine for geometry and blending; replace

@@ -9,7 +9,11 @@ from jolteon_lightcurvelynx.imaging import (
     build_scene,
     load_stamps,
     object_groups,
+    fit_matching_kernel,
     point_sources,
+    psf_noise_area,
+    psf_profile,
+    psf_settings,
     rebuild_lens,
     render_and_save,
     render_scene,
@@ -83,7 +87,8 @@ def test_stamps_carry_light_curve_flux_and_noise(which, request, tmp_path):
             continue
         a, meta = load_stamps(path)
         # Every image's flux is in the stamp, in the right epochs.
-        np.testing.assert_allclose(a["sn_model"].sum(axis=(1, 2)), a["sn_flux"].sum(axis=1), rtol=1e-4, atol=1e-3)
+        # (Moffat wings put up to ~0.5% of an off-centre image's flux beyond the stamp edge.)
+        np.testing.assert_allclose(a["sn_model"].sum(axis=(1, 2)), a["sn_flux"].sum(axis=1), rtol=5e-3, atol=1e-3)
         lc = lcs["lightcurve"].iloc[rows[0]]
         merged = pd.DataFrame({"mjd": a["mjd"], "filter": a["filter"], "img_flux": a["sn_flux"][:, 0]})
         if which == "lensed":  # sn_flux columns follow image_id; rows[0] may not be image 0
@@ -91,10 +96,12 @@ def test_stamps_carry_light_curve_flux_and_noise(which, request, tmp_path):
             merged["img_flux"] = a["sn_flux"][:, k]
         both = merged.merge(lc[["mjd", "filter", "flux_perfect"]], on=["mjd", "filter"])
         np.testing.assert_allclose(both["img_flux"], both["flux_perfect"].astype(float), rtol=1e-5)
-        # Background noise of a PSF fit matches the light curve's background error to ~1-2%
-        # (pixelated vs continuous Gaussian PSF footprint).
+        # Background noise of a PSF fit (with the stamps' PSF) matches the light curve's background error
+        # to ~1-3% (pixelated vs continuous PSF footprint; build_obs_table gives the light curves the
+        # Moffat footprint when the stamps use a Moffat PSF).
         e = 0
-        psf = point_sources(a["science"].shape[1], const["pixel_scale"], [0.0], [0.0], [1.0], a["seeing"][e])
+        psf = point_sources(a["science"].shape[1], const["pixel_scale"], [0.0], [0.0], [1.0], a["seeing"][e],
+                            psf_settings(config["imaging"]), config["imaging"]["oversample"])
         sigma_fit = np.sqrt(1.0 / np.sum(psf**2 / a["variance"][e].min()))
         row = lc[(lc["mjd"] == a["mjd"][e]) & (lc["filter"] == a["filter"][e])]
         if len(row):
@@ -120,7 +127,7 @@ def test_template_is_a_noisy_coadd_shared_within_each_band(lensed):
     config, lcs = lensed
     rows = object_groups(lcs)[0]
     a = render_scene(config, build_scene(config, lcs, rows))
-    resid = a["template"] - a["scene_model"]
+    resid = a["template"] - a["template_model"]
     for band in set(a["filter"]):
         idx = np.flatnonzero(a["filter"] == band)
         # one noise field per band: identical for every epoch of that band
@@ -131,3 +138,78 @@ def test_template_is_a_noisy_coadd_shared_within_each_band(lensed):
     b = render_scene(deep, build_scene(deep, lcs, rows))
     np.testing.assert_allclose(b["template_sigma"], a["template_sigma"] / 2.0, rtol=1e-6)
     np.testing.assert_array_equal(a["science"], b["science"])
+
+
+def test_moffat_psf_is_normalised_with_the_requested_fwhm():
+    moffat = {"model": "moffat", "beta": 4.765}
+    fwhm = 0.9
+    assert psf_profile(np.array((fwhm / 2) ** 2), fwhm, moffat) == pytest.approx(0.5 * psf_profile(np.array(0.0), fwhm, moffat))
+    img = point_sources(64, 0.2, [0.3], [-0.5], [1000.0], fwhm=fwhm, psf=moffat, oversample=5)
+    assert img.sum() == pytest.approx(1000.0, rel=1e-3)
+    assert np.unravel_index(np.argmax(img), img.shape)[::-1] == (30, 29)
+    # heavier wings than a Gaussian of the same FWHM
+    gauss = point_sources(64, 0.2, [0.0], [0.0], [1.0], fwhm=fwhm)
+    m1 = point_sources(64, 0.2, [0.0], [0.0], [1.0], fwhm=fwhm, psf=moffat)
+    assert m1[32, 32 + 8] > 3 * gauss[32, 32 + 8]
+
+
+def test_matching_kernel_maps_a_sharper_template_onto_the_science_psf():
+    import scipy.signal
+
+    moffat = {"model": "moffat", "beta": 4.765}
+    tmpl = point_sources(64, 0.2, [0.0], [0.0], [1.0], fwhm=0.7, psf=moffat)
+    sci = point_sources(64, 0.2, [0.0], [0.0], [1.0], fwhm=1.0, psf=moffat)
+    k = fit_matching_kernel(tmpl, sci, half=7, regularization=1e-6)
+    assert k.sum() == pytest.approx(1.0, abs=0.01)  # flux preserving
+    resid = scipy.signal.convolve2d(tmpl, k, mode="same") - sci
+    assert np.abs(resid).max() < 2e-3 * sci.max()
+    # a science PSF sharper than the template cannot be matched as well
+    sharp = point_sources(64, 0.2, [0.0], [0.0], [1.0], fwhm=0.5, psf=moffat)
+    k2 = fit_matching_kernel(tmpl, sharp, half=7, regularization=1e-6)
+    assert np.abs(scipy.signal.convolve2d(tmpl, k2, mode="same") - sharp).max() > 10 * np.abs(resid).max()
+
+
+def test_difference_image_recovers_the_sn(lensed):
+    config, lcs = lensed
+    h = config["imaging"]["kernel_half_pixels"]
+    for rows in object_groups(lcs):
+        a = render_scene(config, build_scene(config, lcs, rows))
+        inner = (slice(None), slice(h, -h), slice(h, -h))
+        # galaxies cancel to within the kernel fit wherever the visit's seeing is no sharper than the template's
+        ok = a["seeing"] >= a["template_fwhm"]
+        if not ok.any():
+            continue
+        import scipy.signal
+
+        gal_resid = np.array([a["scene_model"][e] - scipy.signal.convolve2d(a["template_model"][e], a["kernel"][e], mode="same")
+                              for e in np.flatnonzero(ok)])
+        assert np.abs(gal_resid[inner]).max() < 1e-2 * np.abs(a["scene_model"][ok][inner]).max() + 1e-3
+        # what remains is the SN plus noise of the stated variance
+        z = (a["difference"][ok] - a["sn_model"][ok])[inner] / np.sqrt(a["difference_variance"][ok][inner])
+        assert np.std(z) == pytest.approx(1.0, abs=0.05)
+        return
+    pytest.skip("no system with a visit at or above its template seeing")
+
+
+def test_noise_area_formulas_match_pixelised_psfs():
+    for psf in ({"model": "gaussian", "beta": 0.0}, {"model": "moffat", "beta": 4.765}):
+        img = point_sources(64, 0.2, [0.0], [0.0], [1.0], 0.8, psf, oversample=7)
+        assert psf_noise_area(0.8, psf) / 0.2**2 == pytest.approx(1.0 / np.sum(img**2), rel=0.03)
+    moffat = psf_noise_area(0.8, {"model": "moffat", "beta": 4.765})
+    assert np.sqrt(moffat / psf_noise_area(0.8, {"model": "gaussian"})) == pytest.approx(1.154, abs=0.005)
+
+
+def test_light_curve_footprint_follows_the_image_psf():
+    from jolteon_lightcurvelynx.models.base import build_obs_table
+
+    config = load_config("config/snia.toml")
+    config["survey"]["source"] = "fake"
+    table = build_obs_table(config)  # the fake table draws new seeing each call
+    seeing = np.asarray(table["seeing"], float)
+    np.testing.assert_allclose(np.asarray(table["psf_footprint"], float),
+                               psf_noise_area(seeing, psf_settings(config["imaging"])) / 0.2**2, rtol=1e-6)
+    config["imaging"]["psf"] = "gaussian"
+    table = build_obs_table(config)
+    seeing = np.asarray(table["seeing"], float)
+    # lightcurvelynx's own Gaussian footprint (SMTN-002), untouched
+    np.testing.assert_allclose(np.asarray(table["psf_footprint"], float), 2.266 * (seeing / 0.2) ** 2, rtol=2e-3)

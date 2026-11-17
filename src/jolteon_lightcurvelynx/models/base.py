@@ -93,10 +93,20 @@ def _build_fake_table(config: dict) -> LSSTObsTable:
 
 
 def build_obs_table(config: dict):
-    """The visit table for the configured ``[survey] source`` (see module docstring)."""
-    if _survey_source(config) == "opsim":
-        return _build_opsim_table(config)
-    return _build_fake_table(config)
+    """The visit table for the configured ``[survey] source`` (see module docstring).
+
+    With a Moffat image PSF (``[imaging] psf = "moffat"``), ``psf_footprint`` (which sets the light-curve
+    noise) is the Moffat's noise-equivalent area instead of lightcurvelynx's Gaussian one, so light
+    curves and stamps have the same S/N (~15% larger background errors for beta = 4.765).
+    """
+    table = _build_opsim_table(config) if _survey_source(config) == "opsim" else _build_fake_table(config)
+    from jolteon_lightcurvelynx.imaging import psf_noise_area, psf_settings
+
+    psf = psf_settings(config.get("imaging", {}))
+    if psf["model"] != "gaussian":
+        seeing, pixel_scale = np.asarray(table["seeing"], float), np.asarray(table["pixel_scale"], float)
+        table.add_column("psf_footprint", psf_noise_area(seeing, psf) / pixel_scale**2, overwrite=True)
+    return table
 
 
 def survey_time_range(config: dict) -> tuple[float, float]:

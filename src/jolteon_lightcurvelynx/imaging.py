@@ -9,11 +9,17 @@ For each object (or lens system) and each visit, the stamp is
   the image positions saved by the simulation. Lensed host light is ray-traced through a caustics
   lens rebuilt from the saved lens parameters, which reproduces the saved image positions,
   magnifications and delays.
-- **Same observing conditions.** Each visit's seeing (Gaussian PSF with FWHM = ``seeing``), zero
-  point (nJy per electron), sky (electrons per pixel), exposure time and exposure count come from
-  the epoch columns saved by ``run_simulation`` (``OBSTABLE_SAVE_COLS``). Pixel noise uses the
-  same terms as lightcurvelynx's ``poisson_bandflux_std``: source + sky + read noise + dark
-  current, Gaussian-approximated. An isolated SN therefore has the light curve's S/N.
+- **Same observing conditions.** Each visit's seeing (round PSF with FWHM = ``seeing``; Moffat or
+  Gaussian, ``[imaging] psf``), zero point (nJy per electron), sky (electrons per pixel), exposure
+  time and exposure count come from the epoch columns saved by ``run_simulation``
+  (``OBSTABLE_SAVE_COLS``). Pixel noise uses the same terms as lightcurvelynx's
+  ``poisson_bandflux_std``: source + sky + read noise + dark current, Gaussian-approximated. With
+  the Gaussian PSF an isolated SN has the light curve's S/N; the Moffat's wings give a larger
+  noise footprint, so a PSF fit on the stamps is somewhat noisier than the light curve says.
+- **Template and difference image.** The template is a noisy coadd of the galaxies with a fixed
+  PSF per band (a low quantile of the band's seeing). Per visit, a pixel-basis kernel fitted to
+  map the template PSF onto the visit's PSF gives ``difference = science - template * kernel``;
+  visits sharper than the template cannot be matched exactly and leave residuals.
 - **Placeholders.** Galaxy light (``[imaging.host]``, ``[imaging.lens_galaxy]``): Sersic profiles
   with sizes in kpc, absolute r magnitudes, fixed observed colours and no k-correction. Replace
   with an SED-based model before using galaxy fluxes quantitatively.
@@ -31,6 +37,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 import scipy.ndimage
+import scipy.signal
 import scipy.special
 from astropy.cosmology import FlatLambdaCDM
 
@@ -62,8 +69,49 @@ def pixel_centres(n: int, pixel_scale: float, oversample: int = 1):
     return np.broadcast_to(-c[np.newaxis, :], (m, m)), np.broadcast_to(c[:, np.newaxis], (m, m))
 
 
-def point_sources(n: int, pixel_scale: float, xs, ys, fluxes, fwhm: float) -> np.ndarray:
-    """Gaussian-PSF point sources integrated exactly over each pixel (nJy per pixel)."""
+def psf_settings(img_cfg: dict) -> dict:
+    """``[imaging] psf`` ("moffat" or "gaussian") and ``moffat_beta``."""
+    return {"model": img_cfg.get("psf", "gaussian"), "beta": float(img_cfg.get("moffat_beta", 4.765))}
+
+
+def psf_profile(r2, fwhm: float, psf: dict):
+    """Round PSF surface density (per arcsec^2, unit total flux) at squared radius r2 (arcsec^2).
+
+    Moffat: (beta - 1) / (pi alpha^2) (1 + r^2 / alpha^2)^-beta with alpha = FWHM / (2 sqrt(2^(1/beta) - 1)).
+    """
+    if psf["model"] == "gaussian":
+        sigma = fwhm * FWHM_TO_SIGMA
+        return np.exp(-r2 / (2.0 * sigma**2)) / (2.0 * np.pi * sigma**2)
+    if psf["model"] == "moffat":
+        beta = psf["beta"]
+        alpha = fwhm / (2.0 * np.sqrt(2.0 ** (1.0 / beta) - 1.0))
+        return (beta - 1.0) / (np.pi * alpha**2) * (1.0 + r2 / alpha**2) ** (-beta)
+    raise ValueError(f"Unknown PSF model {psf['model']!r}; use 'moffat' or 'gaussian'.")
+
+
+def psf_noise_area(fwhm, psf: dict):
+    """Noise-equivalent area 1 / integral(P^2) (arcsec^2) of the round PSF: the footprint that sets a PSF
+    fit's background noise. Gaussian 4 pi sigma^2; Moffat pi alpha^2 (2 beta - 1) / (beta - 1)^2."""
+    fwhm = np.asarray(fwhm, dtype=float)
+    if psf["model"] == "gaussian":
+        return 4.0 * np.pi * (fwhm * FWHM_TO_SIGMA) ** 2
+    beta = psf["beta"]
+    alpha = fwhm / (2.0 * np.sqrt(2.0 ** (1.0 / beta) - 1.0))
+    return np.pi * alpha**2 * (2.0 * beta - 1.0) / (beta - 1.0) ** 2
+
+
+def point_sources(n: int, pixel_scale: float, xs, ys, fluxes, fwhm: float, psf: dict | None = None,
+                  oversample: int = 5) -> np.ndarray:
+    """Point sources (nJy per pixel). Gaussian PSF (default): integrated exactly over each pixel.
+    Other PSFs: sampled at ``oversample`` x ``oversample`` sub-pixel centres and summed per pixel."""
+    if psf is not None and psf["model"] != "gaussian":
+        xf, yf = pixel_centres(n, pixel_scale, oversample)
+        fine_area = (pixel_scale / oversample) ** 2
+        fine = np.zeros(xf.shape)
+        for x0, y0, f in zip(np.atleast_1d(xs), np.atleast_1d(ys), np.atleast_1d(fluxes)):
+            if np.isfinite(f) and f != 0.0:
+                fine += f * psf_profile((xf - x0) ** 2 + (yf - y0) ** 2, fwhm, psf) * fine_area
+        return fine.reshape(n, oversample, n, oversample).sum(axis=(1, 3))
     sigma = fwhm * FWHM_TO_SIGMA
     c = (np.arange(n) - (n - 1) / 2.0) * pixel_scale
     x_cent, y_cent = -c, c  # column i -> x_east, row j -> y_north
@@ -78,12 +126,42 @@ def point_sources(n: int, pixel_scale: float, xs, ys, fluxes, fwhm: float) -> np
     return image
 
 
-def convolve_and_bin(fine: np.ndarray, fwhm: float, pixel_scale: float, oversample: int) -> np.ndarray:
-    """Convolve a fine-grid flux image with a Gaussian PSF and sum it into survey pixels."""
-    sigma_fine = fwhm * FWHM_TO_SIGMA / (pixel_scale / oversample)
-    blurred = scipy.ndimage.gaussian_filter(fine, sigma_fine, mode="constant", truncate=5.0)
+def convolve_and_bin(fine: np.ndarray, fwhm: float, pixel_scale: float, oversample: int,
+                     psf: dict | None = None) -> np.ndarray:
+    """Convolve a fine-grid flux image with the PSF and sum it into survey pixels.
+
+    Gaussian (default): ``gaussian_filter``. Other PSFs: FFT convolution with the profile sampled on
+    the fine grid out to the stamp size (light scattered beyond that is lost, as for point sources).
+    """
     n = fine.shape[0] // oversample
+    if psf is None or psf["model"] == "gaussian":
+        sigma_fine = fwhm * FWHM_TO_SIGMA / (pixel_scale / oversample)
+        blurred = scipy.ndimage.gaussian_filter(fine, sigma_fine, mode="constant", truncate=5.0)
+    else:
+        h = fine.shape[0]  # kernel half-width in fine pixels: the whole stamp
+        c = np.arange(-h, h + 1) * (pixel_scale / oversample)
+        kernel = psf_profile(c[np.newaxis, :] ** 2 + c[:, np.newaxis] ** 2, fwhm, psf) * (pixel_scale / oversample) ** 2
+        blurred = scipy.signal.fftconvolve(fine, kernel, mode="same")
     return blurred.reshape(n, oversample, n, oversample).sum(axis=(1, 3))
+
+
+# --------------------------------------------------------------------------------------------
+# Template PSF matching
+# --------------------------------------------------------------------------------------------
+def fit_matching_kernel(psf_template: np.ndarray, psf_science: np.ndarray, half: int, regularization: float) -> np.ndarray:
+    """Pixel-basis kernel K, (2 half + 1)^2, minimising |psf_template * K - psf_science|^2 (ridge-regularised).
+
+    Both PSFs are pixelised, unit-flux, centred stamps. ``*`` is ``scipy.signal.convolve2d(.., mode="same")``,
+    i.e. (T * K)[y, x] = sum K[dy + half, dx + half] T[y - dy, x - dx]. When the science PSF is sharper than
+    the template's, no kernel can match it and the fit leaves residuals, as in real difference imaging.
+    """
+    cols = [np.roll(psf_template, (dy, dx), axis=(0, 1)).ravel()
+            for dy in range(-half, half + 1) for dx in range(-half, half + 1)]
+    a = np.stack(cols, axis=1)
+    ata = a.T @ a
+    ridge = regularization * np.trace(ata) / ata.shape[0]
+    k = np.linalg.solve(ata + ridge * np.eye(ata.shape[0]), a.T @ psf_science.ravel())
+    return k.reshape(2 * half + 1, 2 * half + 1)
 
 
 # --------------------------------------------------------------------------------------------
@@ -214,8 +292,8 @@ def rebuild_lens(config: dict, params: dict):
 def slsim_galaxies(params: dict, bands, transmission: dict):
     """Host and lens galaxies from the SLSim row a system was drawn from, or None if it has none.
 
-    Sizes, Sersic indices, shapes and g r i z y magnitudes are the row's (caustics conventions, see
-    lens_population.py). The SLSim table has no u band; u falls back to the g magnitude.
+    Sizes, Sersic indices, shapes and u g r i z y magnitudes are the row's (caustics conventions, see
+    lens_population.py). Tables made before u was added (2026-11-17) have no u; u then falls back to g.
     """
     r = "slsim_row."
     if r + "lens_mag_i" not in params:
@@ -384,14 +462,32 @@ def render_scene(config: dict, scene: Scene) -> dict:
         template_sigma[band] = float(np.sqrt(np.median(bkg_var) / coadd))
     template_noise = {band: t_rng.normal(0.0, s, (n, n)) for band, s in sorted(template_sigma.items())}
 
-    out = {k: [] for k in ("science", "variance", "scene_model", "sn_model", "template")}
+    # The template has its own PSF per band: FWHM = the `template_seeing_quantile` quantile of the band's
+    # seeing (a coadd of the better-seeing visits). Each epoch's difference image subtracts the template
+    # convolved with a kernel fitted to map the template PSF onto that epoch's PSF.
+    psf = psf_settings(img_cfg)
+    half = int(img_cfg.get("kernel_half_pixels", 7))
+    reg = float(img_cfg.get("kernel_regularization", 1e-6))
+    template_fwhm = {band: float(np.quantile(eps["seeing"].astype(float), float(img_cfg.get("template_seeing_quantile", 0.2))))
+                     for band, eps in scene.epochs.groupby("filter")}
+
+    def galaxies_fine(band):
+        fine = scene.host_unit * scene.host.flux[band]
+        if scene.lens_unit is not None:
+            fine = fine + scene.lens_unit * scene.lens_galaxy.flux[band]
+        return fine
+
+    template_model = {band: convolve_and_bin(galaxies_fine(band), fwhm, pixel_scale, os_, psf)
+                      for band, fwhm in template_fwhm.items()}
+    template_psf = {band: point_sources(n, pixel_scale, [0.0], [0.0], [1.0], fwhm, psf, os_)
+                    for band, fwhm in template_fwhm.items()}
+
+    out = {k: [] for k in ("science", "variance", "scene_model", "sn_model", "template", "template_model",
+                           "kernel", "difference", "difference_variance")}
     for _, ep in scene.epochs.iterrows():
         band, fwhm = ep["filter"], float(ep["seeing"])
-        galaxy_fine = scene.host_unit * scene.host.flux[band]
-        if scene.lens_unit is not None:
-            galaxy_fine = galaxy_fine + scene.lens_unit * scene.lens_galaxy.flux[band]
-        scene_model = convolve_and_bin(galaxy_fine, fwhm, pixel_scale, os_)
-        sn_model = point_sources(n, pixel_scale, scene.sn_x, scene.sn_y, ep[flux_cols].to_numpy(float), fwhm)
+        scene_model = convolve_and_bin(galaxies_fine(band), fwhm, pixel_scale, os_, psf)
+        sn_model = point_sources(n, pixel_scale, scene.sn_x, scene.sn_y, ep[flux_cols].to_numpy(float), fwhm, psf, os_)
         model = scene_model + sn_model
 
         zp = float(ep["zp"])
@@ -399,11 +495,20 @@ def render_scene(config: dict, scene: Scene) -> dict:
         var_e = (np.clip(model, 0.0, None) / zp + float(ep["sky_bg_e"]) + const["read_noise"] ** 2 * nexp
                  + const["dark_current"] * float(ep["exptime"]))
         variance = var_e * zp**2
-        out["science"].append(model + rng.normal(0.0, np.sqrt(variance)))
+        science = model + rng.normal(0.0, np.sqrt(variance))
+        template = template_model[band] + template_noise[band]
+        kernel = fit_matching_kernel(template_psf[band], point_sources(n, pixel_scale, [0.0], [0.0], [1.0], fwhm, psf, os_),
+                                     half, reg)
+        out["science"].append(science)
         out["variance"].append(variance)
         out["scene_model"].append(scene_model)
         out["sn_model"].append(sn_model)
-        out["template"].append(scene_model + template_noise[band])
+        out["template"].append(template)
+        out["template_model"].append(template_model[band])
+        out["kernel"].append(kernel)
+        out["difference"].append(science - scipy.signal.convolve2d(template, kernel, mode="same"))
+        # Template noise is white, so convolving it scales its variance by sum(K^2) (and correlates it).
+        out["difference_variance"].append(variance + template_sigma[band] ** 2 * np.sum(kernel**2))
 
     arrays = {k: np.asarray(v, dtype=np.float32) for k, v in out.items()}
     arrays["sn_flux"] = scene.epochs[flux_cols].to_numpy(np.float32)
@@ -411,6 +516,7 @@ def render_scene(config: dict, scene: Scene) -> dict:
         arrays[col] = scene.epochs[col].to_numpy(float)
     arrays["filter"] = scene.epochs["filter"].to_numpy(str)
     arrays["template_sigma"] = np.array([template_sigma[b] for b in arrays["filter"]])
+    arrays["template_fwhm"] = np.array([template_fwhm[b] for b in arrays["filter"]])
     arrays["sn_x"], arrays["sn_y"] = scene.sn_x, scene.sn_y
     return arrays
 
@@ -423,9 +529,16 @@ def scene_metadata(config: dict, scene: Scene) -> dict:
         "stamp_pixels": config["imaging"]["stamp_pixels"],
         "orientation": "north up (rows), east left (columns); display with origin='lower'",
         "units": "nJy per pixel, sky-subtracted",
+        "psf": psf_settings(config["imaging"]) | {"fwhm": "per-visit seeing"},
         "template": {"coadd": float(config["imaging"].get("template_coadd", 20)),
-                     "noise": "one realization per band; variance = median single-visit background variance / coadd; "
-                              "galaxies-only model with each epoch's PSF (ideal PSF matching)"},
+                     "noise": "one realization per band; variance = median single-visit background variance / coadd",
+                     "psf": "fixed per band, FWHM = template_fwhm (quantile "
+                            f"{float(config['imaging'].get('template_seeing_quantile', 0.2))} of the band's seeing)"},
+        "difference": {"definition": "science - convolve2d(template, kernel, 'same'); kernel fitted per visit to map "
+                                     "the template PSF onto the visit's PSF (pixel basis, ridge-regularised)",
+                       "edge_pixels": int(config["imaging"].get("kernel_half_pixels", 7)),
+                       "edge_note": "pixels within edge_pixels of the stamp border miss template flux from outside it",
+                       "variance": "science variance + template_sigma^2 sum(kernel^2); template noise is correlated"},
         "galaxies": {
             name: {"x0": g.x0, "y0": g.y0, "q": g.q, "phi": g.phi, "n": g.n, "re_arcsec": g.re, "flux_nJy": g.flux, **g.meta}
             for name, g in galaxies.items()
