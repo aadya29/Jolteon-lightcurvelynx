@@ -68,6 +68,9 @@ def run_simulation(config: dict, rng=None, log=None):
             **SIMULATE_KWARGS.get(model_class, {}),
         )
     lightcurves = drop_out_of_range_epochs(lightcurves)
+    failures = getattr(getattr(model, "lens_system", None), "failures", None)
+    if failures is not None:
+        say(f"lens systems dropped (caustics could not solve them): {len(failures)} of {output_cfg['n_samples']}")
 
     results_dir = Path(output_cfg["results_dir"])
     if not results_dir.is_absolute():
@@ -75,6 +78,11 @@ def run_simulation(config: dict, rng=None, log=None):
     results_dir.mkdir(parents=True, exist_ok=True)
     out_path = results_dir / "lightcurves.pkl"
     lightcurves.to_pickle(out_path)
+    if failures:
+        import json
+
+        (results_dir / "lens_failures.json").write_text(json.dumps(failures, indent=1))
+        say(f"dropped systems and caustics' messages -> {results_dir / 'lens_failures.json'}")
     say(f"Simulated {len(lightcurves)} {model_class} light curves -> {out_path}")
     return lightcurves
 

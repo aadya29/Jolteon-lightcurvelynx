@@ -129,6 +129,38 @@ class WeightedTableSampler(TableSampler):
         )
 
 
+class DroppingCausticsStrongLensSystem(CausticsStrongLensSystem):
+    """``CausticsStrongLensSystem`` that drops a system caustics cannot solve instead of stopping the batch.
+
+    The parent raises ``RuntimeError`` for any per-system failure (mesh not closing, no strong-lensing
+    region, source outside the fov image, too many/few images; see its docstring) and so stops every
+    other system of the batch. Here such a system gets zero images, so ``ResolvedStrongLensModel`` drops
+    it, and the failure is recorded in ``failures`` (system index and caustics' message, which names the
+    system's parameters) so a run can check whether dropping biases the population. ``ValueError`` (input
+    errors, z_l >= z_s) still raises.
+    """
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.failures = []
+
+    def _solve_system(self, lens, values, rng, device, system_index):
+        try:
+            return super()._solve_system(lens, values, rng, device, system_index)
+        except RuntimeError as err:
+            import warnings
+
+            self.failures.append({"system_index": int(system_index), "message": str(err)})
+            warnings.warn(f"Dropping lens system {system_index}: {str(err)[:300]}", stacklevel=2)
+            empty = np.full(self._max_images, np.nan)
+            row = {name: empty.copy() for name in ("image_x", "image_y", "time_delays", "convergences",
+                                                    "shear_1", "shear_2")}
+            row["macro_magnifications"] = np.zeros(self._max_images)
+            row.update(source_x=np.nan, source_y=np.nan, num_images=0, area=np.nan, bb_area=np.nan,
+                       mc_area=np.nan, n_draws=0)
+            return row
+
+
 def _fov(theta_e, factor, minimum):
     """Starting mesh size (arcsec): factor x theta_E, at least ``minimum``."""
     return np.maximum(factor * np.asarray(theta_e), minimum)
@@ -235,7 +267,8 @@ def build_slsim_lens_system(config: dict, rows: WeightedTableSampler, source, no
         "ms.y0": rows.sheet_y0,
         "ms.kappa": rows.convergence,
     }
-    return CausticsStrongLensSystem(
+    system_class = DroppingCausticsStrongLensSystem if lens_cfg.get("on_failure", "drop") == "drop" else CausticsStrongLensSystem
+    return system_class(
         build_caustics_lens(config),
         lens_parameters=lens_parameters,
         z_s=source.redshift,

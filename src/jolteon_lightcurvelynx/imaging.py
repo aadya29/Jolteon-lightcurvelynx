@@ -556,9 +556,12 @@ def object_groups(lcs: pd.DataFrame) -> list[list[int]]:
 
 def render_and_save(config: dict, lcs: pd.DataFrame, rows: list[int], out_dir: Path) -> Path | None:
     """Render one object/system and write ``<out_dir>/<key>.npz``; None if it has no epochs."""
-    if all(lcs["lightcurve"].iloc[r] is None or len(lcs["lightcurve"].iloc[r]) == 0 for r in rows):
+    observed = [lcs["lightcurve"].iloc[r] for r in rows
+                if lcs["lightcurve"].iloc[r] is not None and len(lcs["lightcurve"].iloc[r]) > 0]
+    if not observed:
         return None
-    if "seeing" not in lcs["lightcurve"].iloc[rows[0]].columns:
+    # An image can have no epochs while another image of its system does (e.g. a late image after the survey).
+    if "seeing" not in observed[0].columns:
         raise ValueError("Light curves lack per-visit conditions; re-run the simulation (run_sim.py) to save them.")
     scene = build_scene(config, lcs, rows)
     if scene.epochs.empty:

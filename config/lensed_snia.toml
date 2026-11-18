@@ -45,6 +45,9 @@ fov_per_rein = 5.0
 init_res = 32
 min_img_sep = 0.01
 max_images = 5
+# A system caustics cannot solve (mesh not closing, source outside the fov image, ...): "drop" it
+# (zero images; recorded in the run log) or "raise" (stop the whole batch, as caustics does).
+on_failure = "drop"
 
 [output]
 # Must differ from snia.toml's, which this config would otherwise inherit.

@@ -213,3 +213,26 @@ def test_light_curve_footprint_follows_the_image_psf():
     seeing = np.asarray(table["seeing"], float)
     # lightcurvelynx's own Gaussian footprint (SMTN-002), untouched
     np.testing.assert_allclose(np.asarray(table["psf_footprint"], float), 2.266 * (seeing / 0.2) ** 2, rtol=2e-3)
+
+
+def test_system_renders_when_its_first_image_has_no_epochs(lensed, tmp_path):
+    # On OpSim an image can fall outside the survey while another image of its system is observed.
+    config, lcs = lensed
+
+    def observed(r):
+        lc = lcs["lightcurve"].iloc[r]
+        return lc is not None and len(lc) > 0
+
+    # A system with at least two observed images (the fixture's draws are not seeded), so one is left.
+    groups = [g for g in object_groups(lcs) if sum(observed(r) for r in g) >= 2]
+    if not groups:
+        pytest.skip("no system with two observed images in this draw")
+    rows = [r for r in groups[0] if observed(r)] + [r for r in groups[0] if not observed(r)]
+    lcs = lcs.copy()
+    lcs.at[lcs.index[rows[0]], "lightcurve"] = None
+    path = render_and_save(config, lcs, rows, tmp_path)
+    assert path is not None
+    a, _ = load_stamps(path)
+    k = int(lcs["params"].iloc[rows[0]]["lensed.image_id"])  # sn_flux columns follow image_id
+    assert np.all(a["sn_flux"][:, k] == 0.0)
+    assert np.any(a["sn_flux"] != 0.0)  # the other images are still there

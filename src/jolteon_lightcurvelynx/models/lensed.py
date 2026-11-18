@@ -77,7 +77,10 @@ def build_lens_system(config: dict, source) -> CausticsStrongLensSystem:
         "shear.gamma_2": NumpyRandomFunc("normal", loc=0.0, scale=lens_cfg["shear_std"]),
     }
 
-    return CausticsStrongLensSystem(
+    from jolteon_lightcurvelynx.lens_population import DroppingCausticsStrongLensSystem
+
+    system_class = DroppingCausticsStrongLensSystem if lens_cfg.get("on_failure", "drop") == "drop" else CausticsStrongLensSystem
+    return system_class(
         build_lens(config),
         lens_parameters=lens_parameters,
         z_s=source.redshift,
@@ -92,7 +95,9 @@ def build_lens_system(config: dict, source) -> CausticsStrongLensSystem:
 def lens_source(config: dict, source) -> ResolvedStrongLensModel:
     """Wrap ``source`` (a single physical model with ``t0`` and ``redshift``) in a strong lens."""
     system = build_lens_system(config, source)
-    return ResolvedStrongLensModel(source, **system.resolved_inputs(), node_label=LENSED_LABEL)
+    model = ResolvedStrongLensModel(source, **system.resolved_inputs(), node_label=LENSED_LABEL)
+    model.lens_system = system  # run_simulation reads its dropped-system record
+    return model
 
 
 def build_lensed_snia(config: dict) -> ResolvedStrongLensModel:
@@ -107,13 +112,13 @@ def build_lensed_snia_slsim(config: dict) -> ResolvedStrongLensModel:
     the SIE + shear + convergence-sheet lens and, for images, the lens and host light; caustics
     solves the lens equation for a source position drawn inside the multiple-imaging region.
     """
-    from jolteon_lightcurvelynx.lens_population import build_row_sampler, build_slsim_lens_system
-
     from jolteon_lightcurvelynx.effects import add_microlensing
+    from jolteon_lightcurvelynx.lens_population import build_row_sampler, build_slsim_lens_system
 
     rows = build_row_sampler(config)
     source = snia.build_model(config, redshift=rows.z_s)
     system = build_slsim_lens_system(config, rows, source, node_label=SYSTEM_LABEL)
     model = ResolvedStrongLensModel(source, **system.resolved_inputs(), node_label=LENSED_LABEL)
+    model.lens_system = system  # run_simulation reads its dropped-system record
     # Last: it links to per-image values (see ResolvedStrongLensModel's sampling notes).
     return add_microlensing(model, config, system, rows)

@@ -1,7 +1,7 @@
 # To do
 
 Working list for the lensed SN Ia simulations. Background, decisions and test results are in
-[DESIGN_NOTES.md](DESIGN_NOTES.md). Last updated 2026-11-12.
+[DESIGN_NOTES.md](DESIGN_NOTES.md). Last updated 2026-11-17.
 
 ## New features
 
@@ -29,7 +29,7 @@ Tool: **github.com/jacob-hjortlund/microlensing** (branch `development`): Jacob'
 Weisenbach's `microlensing` (upstream development plus "make `microlensing.lib` a regular package"
 and Linux libraries rebuilt for glibc 2.17). AGPL-3.0. Cite Weisenbach (2025), MNRAS 541, 281
 (magnification maps) and MNRAS 541, 3341 (caustics, caustic crossings).
-- [x] **GPU access**: Illinois Campus Cluster, H100 nodes in `secondary` (4 h) / `scavenger`
+- [x] **GPU access**: Illinois Campus Cluster, H100s in `caps-gpu` (4 GPUs, 7 d) or `secondary` (4 h)
       (`scripts/submit_microlensing_library.sh`); `microlensing` conda env (CLUSTER_SETUP.md section 6).
 - [x] Per SN image, the map inputs: kappa_tot and gamma from caustics, kappa_* from the row's
       `lens_M_star` spread with the lens-light Sersic profile over Sigma_crit
@@ -70,8 +70,12 @@ and Linux libraries rebuilt for glibc 2.17). AGPL-3.0. Cite Weisenbach (2025), M
 - [ ] **Detectability criterion** (deferred): adapt `scripts/add_detectability_weights.py` to the
       combined table; if used, the pipeline needs SLSim's own source position (fixed-position caustics
       subclass). May be superseded by the Rubin-like photometry mode.
-- [ ] **Many systems at once**: per-system caustics failures raise `RuntimeError` and would stop a
-      batch; catch them per system, and measure runtime per system on OpSim.
+- [x] **Many systems at once**: a system caustics cannot solve is dropped (zero images) and recorded
+      (`[lens] on_failure = "drop"`; run log count + `lens_failures.json`), not fatal to the batch.
+      Runtime on the full 10-yr OpSim (100 SLSim systems, caps node, 8 cores, 2026-11-17): model build
+      20 s warm (15 s of it the OpSim SQL read; 203 s on the first, cold run), caustics ~0.9 s/system,
+      light curves 3 s for 216 images; 0 of 100 dropped; 2.3 GB. Images: ~140 ms per visit, median
+      1.7 s/system (max 109 s for 340 visits). 6 of 100 systems had no epochs at all.
 - [ ] **Absolute lensed-SN rate**: check against the literature (pilot values are on SLSim's
       rate-constant scale).
 
@@ -79,11 +83,12 @@ and Linux libraries rebuilt for glibc 2.17). AGPL-3.0. Cite Weisenbach (2025), M
 
 - [x] **Galaxy colours (u band)**: the SLSim table now has u from the same SkyPy kcorrect SEDs as
       g r i z y (regenerated 2026-11-17, same lenses; see DESIGN_NOTES.md).
-- [ ] Check the lens/host light conventions on a few systems visually.
-- [ ] **PSF**: Gaussian with FWHM = seeing; consider a Moffat/double-Gaussian PSF and the OpSim rotator
-      angle.
-- [ ] **Template**: currently ideal PSF matching (galaxy model with each epoch's PSF + coadd noise);
-      consider a fixed template PSF and a PSF-matching kernel.
+- [x] Lens/host light conventions checked on 4 OpSim systems (`results/timing_opsim/plot_check.py`):
+      lens light centred on the lens, lensed host arcs pass through the SN image positions.
+- [x] **PSF**: round Moffat (beta = 4.765), FWHM = seeing, for SN and galaxies (`[imaging] psf`);
+      light curves use the Moffat noise footprint. Round, so the OpSim rotator angle stays unused.
+- [x] **Template**: fixed PSF per band (20th percentile of the band's seeing) and a per-visit fitted
+      matching kernel; stamps carry `difference` and `difference_variance`.
 
 ## Survey runs and outputs
 
@@ -93,10 +98,9 @@ and Linux libraries rebuilt for glibc 2.17). AGPL-3.0. Cite Weisenbach (2025), M
 
 ## Housekeeping
 
-- [ ] Declare dependencies in `pyproject.toml` (caustics, sfdmap2, extinction, sncosmo, pooch, pyyaml,
+- [x] Declare dependencies in `pyproject.toml` (caustics, sfdmap2, extinction, sncosmo, pooch, pyyaml,
       scipy) and add the README it points to.
 - [ ] Unit tests for the scripts (`make_slsim_lens_table.py`, `combine_lens_tables.py`,
       `lens_population.py` reweighting).
-- [ ] Commit the work (nothing is committed; the submodule now points at
-      `feat/caustics_strong_lens_system`). `scripts/` and `data/lens_population/` are meant to be
-      tracked; `data/opsim/`, `data/dustmaps/`, `results/` and `logs/` are git-ignored.
+- [x] Commit the work (`lensed-sn-pipeline`; the submodule points at `feat/caustics_strong_lens_system`).
+      `data/opsim/`, `data/dustmaps/`, `data/microlensing/`, `results/` and `logs/` are git-ignored.

@@ -178,3 +178,49 @@ def test_microlensing_in_slsim_pipeline_multiplies_each_image_by_its_track(tmp_p
         expected = effect.library.mu(int(p["ml_cell"]), int(p["ml_track"]), r)
         ok = without > 0
         assert np.allclose(with_ml[ok] / without[ok], expected[ok], rtol=1e-6)
+
+
+# ---------------------------------------------------------------------------------------------
+# Lens systems caustics cannot solve are dropped, not fatal (lens_population.DroppingCausticsStrongLensSystem)
+# ---------------------------------------------------------------------------------------------
+def test_dropping_system_overrides_the_parents_solver_signature():
+    import inspect
+
+    from lightcurvelynx.models.caustics_lens_system import CausticsStrongLensSystem
+
+    # The override wraps a private method of the submodule; fail loudly if its signature changes.
+    params = list(inspect.signature(CausticsStrongLensSystem._solve_system).parameters)
+    assert params == ["self", "lens", "values", "rng", "device", "system_index"]
+
+
+@pytest.mark.parametrize("on_failure", ["drop", "raise"])
+def test_a_failing_lens_system_is_dropped_and_recorded(monkeypatch, on_failure):
+    pytest.importorskip("caustics.lenses.func.adaptive")
+    from lightcurvelynx.models.caustics_lens_system import CausticsStrongLensSystem
+
+    original = CausticsStrongLensSystem._solve_system
+
+    def fail_system_1(self, lens, values, rng, device, system_index):
+        if system_index == 1:
+            raise RuntimeError("system 1 (test): caustics could not build a valid lens mesh")
+        return original(self, lens, values, rng, device, system_index)
+
+    monkeypatch.setattr(CausticsStrongLensSystem, "_solve_system", fail_system_1)
+    config = load_config("config/lensed_snia.toml")
+    config["survey"]["source"] = "fake"
+    config["lens"]["on_failure"] = on_failure
+    np.random.seed(0)
+    model = MODEL_BUILDERS[config["model"]["class"]](config)
+    run = lambda: simulate_lightcurves(  # noqa: E731
+        model, 3, build_survey_info(config), rest_time_window_offset=tuple(config["model"]["rest_time_window_offset"]),
+        rng=np.random.default_rng(3), progress_bar=False, **SIMULATE_KWARGS[config["model"]["class"]],
+    )
+    if on_failure == "raise":
+        with pytest.raises(RuntimeError, match="system 1"):
+            run()
+        return
+    with pytest.warns(UserWarning, match="Dropping lens system 1"):
+        lcs = run()
+    systems = {int(p["lensed.system_id"]) for p in lcs["params"]}
+    assert systems == {0, 2}
+    assert [f["system_index"] for f in model.lens_system.failures] == [1]
