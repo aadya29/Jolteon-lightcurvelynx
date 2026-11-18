@@ -8,8 +8,11 @@ For every cell of the (kappa, gamma, kappa_star/kappa) grid in ``config/microlen
   1. an IPM magnification map (microlens masses from the configured mass function; lengths in
      theta_*, the Einstein radius of a 1 M_sun microlens),
   2. the map cross-correlated with Gaussian sources of half-light radius r (FFT on the GPU),
-  3. ``num_tracks`` random source positions, each giving a track mu(r), stored as mu / <mu>_map
-     with <mu>_map = 1 / |(1 - kappa)^2 - gamma^2| (so the caustics macro-magnification stays exact).
+  3. ``num_tracks`` random source positions, each giving a track mu(r), stored as mu / <mu>_map with
+     <mu>_map the map's own mean. Tracks then average to 1, so the caustics macro-magnification stays
+     exact on average: a finite map's mean differs from the theoretical 1 / |(1 - kappa)^2 - gamma^2| by
+     up to ~15% (smoke test, 2026-11-17), which dividing by the theoretical value would turn into a bias.
+     The ratio is kept per cell as ``map_mean_over_macro``.
 
 Usage (see scripts/submit_microlensing_library.sh):
     python scripts/make_microlensing_library.py --list                 # number of cells
@@ -86,6 +89,7 @@ def make_cell(cfg, index, kappa, gamma, frac):
     coords = cp.asarray(((pos[:, 1] + half) / pix - 0.5, (pos[:, 0] + half) / pix - 0.5))  # (row, col)
 
     mag = cp.asarray(ipm.magnifications, dtype=cp.float32)
+    mu_map = float(cp.asnumpy(mag.mean()))  # normalisation: tracks average to 1
     curves = np.empty((len(pos), len(sigmas_px)), dtype=np.float32)
     for k, s in enumerate(sigmas_px):
         if s < 0.5:  # narrower than a pixel: point source at pixel resolution
@@ -96,11 +100,11 @@ def make_cell(cfg, index, kappa, gamma, frac):
             kernel = cp.exp(-(x**2 + y**2) / (2.0 * s**2)).astype(cp.float32)
             kernel[x**2 + y**2 > (3.7169222 * s) ** 2] = 0.0
             smooth = fftconvolve(mag, kernel / kernel.sum(), mode="same")  # symmetric: correlation
-        curves[:, k] = cp.asnumpy(map_coordinates(smooth, coords, order=1)) / mu_macro
+        curves[:, k] = cp.asnumpy(map_coordinates(smooth, coords, order=1)) / mu_map
     return {
         "curves": curves, "positions": pos.astype(np.float32),
         "kappa": kappa, "gamma": gamma, "stellar_fraction": frac,
-        "map_mean_over_macro": float(cp.asnumpy(mag.mean())) / mu_macro,
+        "map_mean_over_macro": mu_map / mu_macro,
         "num_stars": int(ipm.num_stars), "t_map": t_map, "t_total": time.time() - t,
     }
 
