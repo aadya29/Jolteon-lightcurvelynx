@@ -1,0 +1,29 @@
+# SN Ia from the BayeSN G26x ("G26 extended") model through the sncosmo BAYESNSource.
+# Model file: data/bayesn/BAYESN.G26x (see SOURCE.md there for provenance).
+#
+# Population, per object, from the model YAML's own globals:
+#   theta ~ N(0, 1), delta_M ~ N(0, SIGMA0), host A_V ~ Exponential(TAUA),
+#   host R_V ~ N(MUR, SIGMAR) truncated to [rv_min, rv_max]; dust law Fitzpatrick (1999).
+# Override a global by setting it here (e.g. TAUA = 0.3). epsilon (residual scatter) is not sampled.
+#
+# G26x covers 2800-18500 A rest frame. As in bayesn-td, any band not fully covered at an
+# object's redshift is dropped for that object (out_of_range = "drop"), so high-z SNe keep
+# only their redder bands (LSST g to z~0.38, r to ~0.88, i to ~1.37, z to ~1.84, y to ~2.14).
+
+extends = "snia.toml"
+
+[model]
+class = "snia"
+source = "bayesn"
+bayesn_model = "data/bayesn/BAYESN.G26x/BAYESN.YAML"
+out_of_range = "drop"
+
+# R_V truncation. NOTE: placeholder bounds; check against the G26 paper's population model.
+rv_min = 1.2
+rv_max = 6.0
+
+# G26x phase coverage is -10 to +85 rest-frame days.
+rest_time_window_offset = [-10, 85]
+
+[output]
+results_dir = "results/snia_bayesn"

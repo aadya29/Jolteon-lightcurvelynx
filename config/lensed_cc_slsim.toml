@@ -1,0 +1,41 @@
+# Strongly lensed core-collapse SNe: the V19 population of sn_cc_v19_volumetric.toml behind SLSim
+# lenses (models/lensed.py: build_lensed_cc_slsim). Lens rows are the SN Ia table's, reweighted from
+# the SN Ia rate to the CC rate at z_s (source_rate = "cc"); the Arendse (lensed SN Ia) reweighting is
+# not used. z_s <= 1.5 (the table's limit). Hosts: star-forming catalogue galaxies at z_s (as unlensed).
+
+extends = "sn_cc_v19_volumetric.toml"
+
+[model]
+class = "lensed_cc_slsim"
+
+[lens]
+fov_per_rein = 5.0
+fov_min = 1.0
+init_res = 32
+min_img_sep = 0.01
+max_images = 5
+on_failure = "drop"
+max_candidates = 262144   # candidates per system in the caustics' bounding box (mu_req mode: f_mu resolution)
+
+[lens.mu_threshold]   # off (2026-12-02): slower per system than the plain draw; code kept
+# Draw the source only where mu_tot >= mu_req, the smallest total magnification at which the summed flux of
+# all images could reach the alert prefilter's noise-free S/N 3 in any visit (models/core_collapse.py:
+# mu_required_node); weight each system by f_mu = lens_system.f_mu, the fraction of the multiply-imaged
+# region kept (resample the detected sample by f_mu). Exact: below mu_req no image can trigger.
+enabled = false
+safety = 0.5              # mu_req is halved: covers the peak-flux table's worst case (sim/pred up to 1.44)
+# 3 x the smallest per-visit prefilter noise (nJy) over 1.49M pilot visits (simulations/results/pilots/cc_smoke/noise_floor.py,
+# 2026-12-01); medians are 2.5-4x larger, so this is the best possible visit.
+snr_floor_njy = { u = 343.8, g = 100.6, r = 134.4, i = 196.2, z = 336.4, y = 809.0 }
+peak_flux_cache = "data/lens_population/v19_peak_flux.npz"
+
+[lens.slsim]
+table = "data/lens_population/slsim_lensed_snia_rates.csv"
+source_rate = "cc"
+snia_rate_table = "data/lens_population/snia_rate_om10.csv"   # SLSim's SNIaRate on a z grid (slsim env)
+
+[microlensing]
+enabled = false
+
+[output]
+results_dir = "results/lensed_cc_slsim"

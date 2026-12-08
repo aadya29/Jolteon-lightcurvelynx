@@ -1,0 +1,16 @@
+# Lensed CC with microlensing (2026-12-07): lensed_cc_slsim + [microlensing] as in lensed_snia_slsim.toml.
+# Same seeds as simulations/results/lensed_cc_slsim_peak (2,000,000 + shard), so every system has a no-microlensing twin.
+extends = "lensed_cc_slsim.toml"
+
+[microlensing]
+enabled = true
+library = "data/microlensing/library.npz"
+v_phot_kms = 1.0e4
+# V19 phase 0 is the peak; templates start (~explosion) at a median -10 (II) to -20 (Ib) rest days, so the
+# subtype-weighted rise is ~12 d (SN Ia: 18). The photosphere is far below theta_* either way (point-source regime).
+t_rise = 12.0
+lambda_ref = 5000.0
+radius_power = -0.5    # PLACEHOLDER, as for SN Ia
+
+[output]
+results_dir = "results/lensed_cc_slsim_micro"

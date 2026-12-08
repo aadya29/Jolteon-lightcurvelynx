@@ -1,0 +1,29 @@
+{
+  "created": "2026-11-12",
+  "n_lenses": 13,
+  "n_realizations": 2,
+  "area_per_realization_deg2": 0.1,
+  "total_area_deg2": 0.2,
+  "seeds": [
+    1000,
+    1001
+  ],
+  "cosmology": {
+    "H0": 70.0,
+    "Om0": 0.315
+  },
+  "cuts": {
+    "min_image_separation": 0.5,
+    "max_image_separation": 10.0,
+    "z_s": [
+      0.1,
+      1.5
+    ],
+    "deflector": "g<28, 0.01<z<2.5",
+    "sources": "all SkyPy galaxies (red+blue), no magnitude cut"
+  },
+  "slsim_commit": "1cfe300b",
+  "weights": "w_rate = SN Ia rate hosted by the source galaxy (Oguri & Marshall 2010 rate, 1/(1+z), host M*^0.74 within z+/-0.05); relative scale only",
+  "lens_plane": "lenstronomy images/magnifications/delays at the host centre (SLSim convention)",
+  "seconds": 40
+}

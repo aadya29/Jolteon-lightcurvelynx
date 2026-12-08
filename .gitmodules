@@ -1,3 +1,4 @@
 [submodule "lightcurvelynx"]
 	path = lightcurvelynx
 	url = https://github.com/jacob-hjortlund/lightcurvelynx.git
+	branch = feat/caustics_strong_lens_system

@@ -1,0 +1,10 @@
+2026-11-12 08:12:41  START  scripts/make_slsim_lens_table.py --n-real 2 --area 0.1 --workers 2 --z-s-max 1.5 --seed0 1000 --out data/lens_population/check_u/r0.csv
+2026-11-12 08:12:41  pid 2243115 | /projects/ncsa/caps/aadyaa2/conda/envs/slsim/bin/python | repo f757da3, lightcurvelynx e73aa8c2
+2026-11-12 08:12:41  log: /projects/ncsa/caps/aadyaa2/Jolteon-lightcurvelynx/logs/slsim_table_r0_20261112-081241.log  (follow: tail -f /projects/ncsa/caps/aadyaa2/Jolteon-lightcurvelynx/logs/slsim_table_r0_latest.log)
+2026-11-12 08:12:41  2 realizations x 0.1 deg^2, z_s 0.1-1.5, seeds 1000+, min separation 0.5", 2 workers -> data/lens_population/check_u/r0.csv
+2026-11-12 08:13:20  realizations: 1/2 (50%), elapsed 39s, ETA 39s | last: realization 1 with 8 lenses; 8 lenses so far
+2026-11-12 08:13:21  realizations: 2/2 (100%), elapsed 40s, ETA 0s | last: realization 0 with 5 lenses; 13 lenses so far
+2026-11-12 08:13:21  13 lenses over 0.20 deg^2 -> data/lens_population/check_u/r0.csv; effective sample size under w_rate: 6 (45%)
+2026-11-12 08:13:21  DONE in 40s
+/projects/ncsa/caps/aadyaa2/conda/envs/slsim/lib/python3.12/multiprocessing/resource_tracker.py:279: UserWarning: resource_tracker: There appear to be 1 leaked semaphore objects to clean up at shutdown
+  warnings.warn('resource_tracker: There appear to be %d '

@@ -1,0 +1,54 @@
+# Strongly lensed SN Ia with lens systems drawn from the SLSim population table: BayeSN G26x SNe
+# (snia_bayesn.toml population) behind SIE + external shear + line-of-sight convergence lenses.
+# One table row per system, drawn with probability `prob` (SN Ia rate hosted by the lensed galaxy;
+# no detectability weighting). The row sets z_s, z_l, the lens mass and the lens and host light;
+# caustics solves the images for a source position drawn inside the multiple-imaging region.
+
+extends = "lensed_snia.toml"
+
+[model]
+class = "lensed_snia_slsim"
+
+[lens.slsim]
+# Output of simulations/scripts/combine_lens_tables.py.
+table = "data/lens_population/slsim_lensed_snia_rates.csv"
+# Reweight the drawn systems so their joint (z_l, z_s, theta_E) follows this sample; everything else
+# stays SLSim's, conditional on those (sigma_v, mass shape, shear, lens and host light). N. Arendse's
+# lensed SN Ia catalogue (used with permission; simulations/scripts/extract_arendse_redshifts.py): Wojtak et al.
+# (2019) redshifts and Einstein radii, z_s < 1.5, but only DETECTED systems, so this brings in her
+# detection selection. Replace with the Wojtak et al. sample itself when available, or remove
+# `target` for SLSim's own (SN-rate-weighted) population.
+target = "data/lens_population/arendse_lensed_snia_zl_zs.csv"
+target_columns = ["z_lens", "z_source", "theta_E"]
+
+[lens]
+# caustics mesh: starting fov = max(fov_per_rein x theta_E, fov_min) arcsec
+fov_per_rein = 5.0
+fov_min = 1.0
+
+[output]
+results_dir = "results/lensed_snia_slsim"
+
+[microlensing]
+# Microlensing by stars in the lens galaxy, per SN image (effects.add_microlensing): kappa_star from
+# the row's stellar mass (lens_M_star, lens-light Sersic) at the image, the nearest cell of the
+# precomputed library (config/microlensing_library.toml, built on a GPU), one random track per image.
+# Off until the library has been built.
+enabled = false
+library = "data/microlensing/library.npz"
+# Photosphere: Gaussian with half-light radius v_phot * (rest phase + t_rise) * (lambda_rest / lambda_ref)^radius_power.
+v_phot_kms = 1.0e4
+t_rise = 18.0          # rest-frame days from explosion to t0 (BayeSN t0 = B-band peak)
+lambda_ref = 5000.0    # Angstrom
+# PLACEHOLDER chromaticity: < 0 makes bluer light come from a larger radius (UV line blanketing).
+# Calibrate against SN Ia specific-intensity profiles (e.g. Goldstein et al. 2018; Huber et al. 2019).
+radius_power = -0.5
+
+[imaging.host]
+# Lensed hosts from the SN Ia host catalogue (as config/snia_bayesn_volumetric.toml), at the source
+# redshift, instead of the SLSim row's host: the 1,528-row table repeats each host hundreds of times, and
+# the lens selection depends on the source galaxy only through z_s. The SLSim lens galaxy is kept.
+# Remove `catalogue` to use the SLSim row's host again.
+catalogue = "data/host_population/skypy_sn_hosts_z1.6.csv"  # to z = 1.6: lensed z_s reach 1.5
+z_window = 0.05
+min_candidates = 20

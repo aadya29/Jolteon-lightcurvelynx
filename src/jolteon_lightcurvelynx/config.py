@@ -1,4 +1,9 @@
-"""Hyrax-style config loading: a shared base config layered with a per-transient-class override."""
+"""Hyrax-style config loading: a shared base config layered with a per-transient-class override.
+
+A class config may name a parent class config with a top-level ``extends`` key (a path relative
+to the config's own directory), e.g. ``extends = "snia.toml"`` in ``lensed_snia.toml``. Configs
+are merged base -> parent(s) -> class, so a child only lists what it changes.
+"""
 
 import tomllib
 from pathlib import Path
@@ -17,8 +22,25 @@ def _deep_merge(base: dict, override: dict) -> dict:
     return merged
 
 
+def _load_class_config(path: Path, seen: tuple[Path, ...] = ()) -> dict:
+    """Load a class config, recursively merging in the config it ``extends``."""
+    path = path.resolve()
+    if path in seen:
+        chain = " -> ".join(str(p.name) for p in (*seen, path))
+        raise ValueError(f"Circular 'extends' in config files: {chain}")
+
+    with open(path, "rb") as f:
+        config = tomllib.load(f)
+
+    parent = config.pop("extends", None)
+    if parent is None:
+        return config
+    parent_config = _load_class_config(path.parent / parent, (*seen, path))
+    return _deep_merge(parent_config, config)
+
+
 def load_config(class_config_path: str | Path) -> dict:
-    """Load base.toml layered with a class config.
+    """Load base.toml layered with a class config (and any config it extends).
 
     A relative path is tried against the current working directory first (so
     "../config/snia.toml" keeps working from notebooks/), then against the repo
@@ -31,8 +53,4 @@ def load_config(class_config_path: str | Path) -> dict:
     with open(BASE_CONFIG_PATH, "rb") as f:
         config = tomllib.load(f)
 
-    with open(class_config_path, "rb") as f:
-        class_config = tomllib.load(f)
-    config = _deep_merge(config, class_config)
-
-    return config
+    return _deep_merge(config, _load_class_config(class_config_path))
