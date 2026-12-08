@@ -1,0 +1,73 @@
+# Unlensed core-collapse SNe from the Vincenzi et al. (2019) templates (models/core_collapse.py,
+# source = "v19"): all six subtypes. Population = the Baseline of Vincenzi et al. (2021, MNRAS 505,
+# 2819; DES CC contamination), checked against the paper's text on 2026-12-01:
+#   - templates NOT corrected for host dust ("v19-*" without "-corr") and no extra host extinction,
+#     because the luminosity functions are measured from SNe not corrected for host dust (V21 Sec. 4.4,
+#     Table 4 "Baseline ... N/A");
+#   - Gaussian luminosity functions, Bessell R-band peak absolute magnitudes of the bias-corrected LOSS
+#     sample (Li et al. 2011) with Shivvers et al. (2017) classifications (V21 Table 5, "Gaussian fit");
+#     magnitude system not stated in V21; LOSS photometry is Vega-based, so vega here;
+#   - CC rate ∝ Madau & Dickinson (2014) SFR (V21 Sec. 4.4; their normalisation to the local rate does
+#     not matter for relative weights). Subtype fractions: Shivvers et al. (2017) Table 3 (see below).
+# Templates span 1605-11000 A rest; bands reaching below 1605 A rest (u above z ~ 0.9) are dropped.
+# The unlensed CC counterpart of lensed_cc_slsim.toml for the alert dataset (run_images.py --mode alert).
+
+extends = "sn_cc.toml"
+
+[model]
+class = "core_collapse"
+source = "v19"
+redshift_dist = "volumetric"
+redshift_low = 0.01
+redshift_high = 1.5          # pilot at 1.2 had alerts to z = 1.18 (15 of 313 above z = 1.0)
+band = "bessellr"            # V21 Table 5: R-band peak absolute magnitudes
+magsys = "vega"
+time_extrapolation_days = 50.0   # unused by source = "v19" (zero flux outside each template)
+# V19 templates start 0.5-79 rest days before phase 0 and run to +70-270 d; flux is zero outside.
+rest_time_window_offset = [-80, 150]
+
+[model.v19]
+corrected = false            # V21 Baseline: templates not corrected for host dust ...
+host_av_tau = 0.0            # ... and no additional host extinction
+host_rv = 3.1
+
+[model.v19.fractions]
+# Fractions of all CC SNe from Shivvers et al. (2017) Table 3 (volume-limited LOSS, "this work"):
+# II 69.6% and stripped-envelope 30.4% of CC (also quoted in V21 Sec. 4.4); within H-rich: II 89.1 +
+# II-87A 4.2 (-> II), IIn 6.7; within stripped-envelope: IIb 34.0 + IIb-pec 2.0, Ib 35.6, Ic 21.5 +
+# Ic-pec 3.2, Ic-BL 3.7. Products below (sum 1.000). Table 3 values came from a summary of the ar5iv
+# page (internally consistent); re-check against the PDF if they matter at the percent level.
+II = 0.6494
+IIn = 0.0466
+IIb = 0.1094
+Ib = 0.1082
+Ic = 0.0751
+"Ic-BL" = 0.0112
+
+[model.v19.lf_mean]          # V21 Table 5, Gaussian fit: mean (sigma), R band, no host-dust correction
+II = -15.97                  # IIP and IIL combined (Table 5 footnote)
+IIn = -17.90
+IIb = -16.69
+Ib = -16.07
+Ic = -16.75
+"Ic-BL" = -16.79             # Table 5 row "Ic/Ic-pec/Ic-BL"
+
+[model.v19.lf_sigma]
+II = 1.31
+IIn = 0.95
+IIb = 1.38
+Ib = 1.34
+Ic = 0.97
+"Ic-BL" = 0.95
+
+[output]
+results_dir = "results/sn_cc_v19_volumetric"
+
+[imaging.host]
+# Star-forming catalogue hosts, weight ∝ M* (∝ SFR on the main sequence): blue galaxies only, and
+# M*^0.26 on top of the catalogue's M*^0.74 resampling.
+catalogue = "data/host_population/skypy_sn_hosts_z1.6.csv"
+z_window = 0.05
+min_candidates = 20
+types = ["blue"]
+reweight_mass_power = 0.26

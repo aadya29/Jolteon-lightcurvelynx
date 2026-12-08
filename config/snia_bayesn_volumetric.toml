@@ -1,0 +1,25 @@
+# Unlensed SN Ia (BayeSN G26x, as snia_bayesn.toml) with redshifts following the volumetric SN Ia
+# rate: R(z) dV_c/dz / (1 + z), R ∝ (1 + z)^1.5 to z = 1 and (1 + z)^-0.5 beyond (PLAsTiCC-like;
+# Dilday et al. 2010, Hounsell et al. 2018), cut at z = 1.05 (almost nothing beyond passes). The unlensed counterpart of lensed_snia_slsim for the
+# peak-stamp dataset (run_images.py --mode peak).
+
+extends = "snia_bayesn.toml"
+
+[model]
+redshift_dist = "volumetric"
+redshift_low = 0.01
+redshift_high = 1.05
+rate_z_break = 1.0
+rate_power_low = 1.5
+rate_power_high = -0.5
+
+[output]
+results_dir = "results/snia_bayesn_volumetric"
+
+[imaging.host]
+# Hosts from the SN Ia host catalogue (simulations/scripts/make_slsim_lens_table.py --hosts): SkyPy galaxies, the
+# lensed hosts' galaxy model, resampled ∝ M*^0.74; drawn within |dz| < z_window of the SN, moved to its
+# redshift (imaging.catalogue_host). Without `catalogue`, the placeholder Sersic hosts are used.
+catalogue = "data/host_population/skypy_sn_hosts.csv"
+z_window = 0.05
+min_candidates = 20

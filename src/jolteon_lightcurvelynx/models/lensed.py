@@ -21,7 +21,7 @@ from lightcurvelynx.math_nodes.np_random import NumpyRandomFunc
 from lightcurvelynx.models.caustics_lens_system import CausticsStrongLensSystem
 from lightcurvelynx.models.strong_lens_model import ResolvedStrongLensModel
 
-from jolteon_lightcurvelynx.models import snia
+from jolteon_lightcurvelynx.models import core_collapse, snia
 
 # Node labels; output parameter columns are "<label>.<param>".
 SYSTEM_LABEL = "lens_system"
@@ -112,12 +112,27 @@ def build_lensed_snia_slsim(config: dict) -> ResolvedStrongLensModel:
     the SIE + shear + convergence-sheet lens and, for images, the lens and host light; caustics
     solves the lens equation for a source position drawn inside the multiple-imaging region.
     """
+    return _lensed_slsim(config, snia.build_model)
+
+
+def build_lensed_cc_slsim(config: dict) -> ResolvedStrongLensModel:
+    """Strongly lensed core-collapse SN (``core_collapse.build_model``, e.g. the V19 population) with the
+    lens system drawn from the SLSim table (``[lens.slsim] source_rate = "cc"`` reweights rows to the CC rate)."""
+    return _lensed_slsim(config, core_collapse.build_model)
+
+
+def _lensed_slsim(config: dict, build_source) -> ResolvedStrongLensModel:
     from jolteon_lightcurvelynx.effects import add_microlensing
     from jolteon_lightcurvelynx.lens_population import build_row_sampler, build_slsim_lens_system
 
     rows = build_row_sampler(config)
-    source = snia.build_model(config, redshift=rows.z_s)
-    system = build_slsim_lens_system(config, rows, source, node_label=SYSTEM_LABEL)
+    source = build_source(config, redshift=rows.z_s)
+    # Optional: draw the source only where the SN could be detected (mu_tot >= mu_req); each system's
+    # f_mu (lens_system.f_mu) is then its weight (see DroppingCausticsStrongLensSystem).
+    mu_req = None
+    if config["lens"].get("mu_threshold", {}).get("enabled", False):
+        mu_req = core_collapse.mu_required_node(config, source)
+    system = build_slsim_lens_system(config, rows, source, node_label=SYSTEM_LABEL, mu_req=mu_req)
     model = ResolvedStrongLensModel(source, **system.resolved_inputs(), node_label=LENSED_LABEL)
     model.lens_system = system  # run_simulation reads its dropped-system record
     # Last: it links to per-image values (see ResolvedStrongLensModel's sampling notes).

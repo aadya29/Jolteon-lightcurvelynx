@@ -95,6 +95,29 @@ def _build_bayesn_model(config: dict, redshift_sampler, distmod_func, sky: dict)
     return add_mw_dust(model, config)
 
 
+def volumetric_rate_weights(z, model_cfg: dict):
+    """Relative number of SNe Ia per unit redshift exploding in the survey time span:
+    R(z) dV_c/dz / (1 + z), with R(z) ∝ (1 + z)^rate_power_low up to z = rate_z_break and
+    ∝ (1 + z)^rate_power_high beyond (continuous; defaults 1.5 and -0.5, as in PLAsTiCC, from
+    Dilday et al. 2010 and Hounsell et al. 2018)."""
+    from astropy.cosmology import FlatLambdaCDM
+
+    zb = float(model_cfg.get("rate_z_break", 1.0))
+    p_lo, p_hi = float(model_cfg.get("rate_power_low", 1.5)), float(model_cfg.get("rate_power_high", -0.5))
+    rate = np.where(z <= zb, (1 + z) ** p_lo, (1 + zb) ** p_lo * ((1 + z) / (1 + zb)) ** p_hi)
+    cosmo = FlatLambdaCDM(H0=model_cfg["H0"], Om0=model_cfg["omega_m"])
+    return rate * cosmo.differential_comoving_volume(z).value / (1 + z)
+
+
+def volumetric_redshift_sampler(model_cfg: dict):
+    """Redshifts from ``volumetric_rate_weights`` on [redshift_low, redshift_high]: a 20,000-point grid
+    (spacing < 1e-4), effectively continuous for light curves and distances."""
+    from lightcurvelynx.math_nodes.given_sampler import GivenValueSampler
+
+    z = np.linspace(model_cfg["redshift_low"], model_cfg["redshift_high"], 20000)
+    return GivenValueSampler(z, weights=volumetric_rate_weights(z, model_cfg))
+
+
 def build_model(config: dict, redshift=None) -> SncosmoWrapperModel:
     """SN Ia source. ``redshift`` overrides the uniform [redshift_low, redshift_high] prior (e.g. the
     source redshift of a lens system drawn from the SLSim population)."""
@@ -102,6 +125,8 @@ def build_model(config: dict, redshift=None) -> SncosmoWrapperModel:
 
     if redshift is not None:
         redshift_sampler = redshift
+    elif model_cfg.get("redshift_dist", "uniform") == "volumetric":
+        redshift_sampler = volumetric_redshift_sampler(model_cfg)
     else:
         redshift_sampler = NumpyRandomFunc("uniform", low=model_cfg["redshift_low"], high=model_cfg["redshift_high"])
     distmod_func = DistModFromRedshift(redshift_sampler, H0=model_cfg["H0"], Omega_m=model_cfg["omega_m"])

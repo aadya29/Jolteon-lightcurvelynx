@@ -1,0 +1,6 @@
+# Microlensing pilot (2026-12-07): lensed_snia_slsim with [microlensing] on (library: config/microlensing_library.toml).
+# Same seeds as simulations/results/lensed_snia_slsim_peak shards, so the systems can be compared with and without microlensing.
+extends = "lensed_snia_slsim.toml"
+
+[microlensing]
+enabled = true

@@ -10,11 +10,11 @@ extends = "lensed_snia.toml"
 class = "lensed_snia_slsim"
 
 [lens.slsim]
-# Output of scripts/combine_lens_tables.py.
+# Output of simulations/scripts/combine_lens_tables.py.
 table = "data/lens_population/slsim_lensed_snia_rates.csv"
 # Reweight the drawn systems so their joint (z_l, z_s, theta_E) follows this sample; everything else
 # stays SLSim's, conditional on those (sigma_v, mass shape, shear, lens and host light). N. Arendse's
-# lensed SN Ia catalogue (used with permission; scripts/extract_arendse_redshifts.py): Wojtak et al.
+# lensed SN Ia catalogue (used with permission; simulations/scripts/extract_arendse_redshifts.py): Wojtak et al.
 # (2019) redshifts and Einstein radii, z_s < 1.5, but only DETECTED systems, so this brings in her
 # detection selection. Replace with the Wojtak et al. sample itself when available, or remove
 # `target` for SLSim's own (SN-rate-weighted) population.
@@ -43,3 +43,12 @@ lambda_ref = 5000.0    # Angstrom
 # PLACEHOLDER chromaticity: < 0 makes bluer light come from a larger radius (UV line blanketing).
 # Calibrate against SN Ia specific-intensity profiles (e.g. Goldstein et al. 2018; Huber et al. 2019).
 radius_power = -0.5
+
+[imaging.host]
+# Lensed hosts from the SN Ia host catalogue (as config/snia_bayesn_volumetric.toml), at the source
+# redshift, instead of the SLSim row's host: the 1,528-row table repeats each host hundreds of times, and
+# the lens selection depends on the source galaxy only through z_s. The SLSim lens galaxy is kept.
+# Remove `catalogue` to use the SLSim row's host again.
+catalogue = "data/host_population/skypy_sn_hosts_z1.6.csv"  # to z = 1.6: lensed z_s reach 1.5
+z_window = 0.05
+min_candidates = 20

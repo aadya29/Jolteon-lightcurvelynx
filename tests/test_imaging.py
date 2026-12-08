@@ -236,3 +236,83 @@ def test_system_renders_when_its_first_image_has_no_epochs(lensed, tmp_path):
     k = int(lcs["params"].iloc[rows[0]]["lensed.image_id"])  # sn_flux columns follow image_id
     assert np.all(a["sn_flux"][:, k] == 0.0)
     assert np.any(a["sn_flux"] != 0.0)  # the other images are still there
+
+
+def test_rendering_a_subset_of_visits_matches_the_full_render(lensed):
+    from jolteon_lightcurvelynx.imaging import brightest_epochs
+
+    config, lcs = lensed
+    rows = object_groups(lcs)[0]
+    scene = build_scene(config, lcs, rows)
+    picks = brightest_epochs(scene)
+    assert len(picks) == len(set(scene.epochs["filter"].iloc[picks]))  # at most one visit per band
+    full = render_scene(config, scene)
+    sub = render_scene(config, scene, epochs=picks)
+    for key in ("science", "template", "difference", "sn_flux", "template_fwhm"):
+        np.testing.assert_array_equal(sub[key], full[key][picks])
+    flux = full["sn_flux"].sum(axis=1)
+    for p in picks:  # each pick is its band's brightest visit
+        band = full["filter"] == full["filter"][p]
+        assert flux[p] == flux[band].max()
+
+
+def test_peak_stamps_pick_the_brightest_image_near_peak(lensed):
+    from jolteon_lightcurvelynx.imaging import peak_stamps
+
+    config, lcs = lensed
+    for rows in object_groups(lcs):
+        meta, a = peak_stamps(config, lcs, rows, half_window_rest=5.0, min_snr=0.0)
+        mus = [abs(float(lcs["params"].iloc[r]["lensed.macro_magnification"])) for r in rows]
+        assert meta["brightest_image_id"] == int(lcs["params"].iloc[rows[int(np.argmax(mus))]]["lensed.image_id"])
+        if a is None:
+            assert meta["peak_bands"] == ""
+            continue
+        assert len(set(a["filter"])) == len(a["filter"]) == len(meta["peak_bands"])  # one visit per band
+        assert np.all(np.abs(a["rest_phase"]) <= 5.0 + 1e-9)
+        assert np.all(np.isfinite(a["snr"]))  # each stamp's visit is in the image's light curve
+        assert a["science"].shape == a["template"].shape == a["difference"].shape == (len(a["mjd"]), 64, 64)
+        # A cut no system reaches: metadata is still returned, stamps are not.
+        meta_cut, none = peak_stamps(config, lcs, rows, half_window_rest=5.0, min_snr=np.inf)
+        assert none is None and not meta_cut["passes"] and meta_cut["peak_bands"] == meta["peak_bands"]
+
+
+def test_alert_stamps_trigger_first_and_one_visit_per_band(lensed):
+    from jolteon_lightcurvelynx.imaging import alert_stamps
+
+    config, lcs = lensed
+    detected = 0
+    for rows in object_groups(lcs):
+        meta, a = alert_stamps(config, lcs, rows, nsigma=5.0, other_band_days=5.0)
+        if a is None:
+            assert not meta["passes"]
+            continue
+        detected += 1
+        assert meta["passes"] and a["is_trigger"][0] and not a["is_trigger"][1:].any()
+        assert a["filter"][0] == meta["trigger_band"] and a["mjd"][0] == meta["trigger_mjd"]
+        assert len(set(a["filter"])) == len(a["filter"])  # one visit per band
+        assert np.all((a["days_after_trigger"] >= 0) & (a["days_after_trigger"] <= 5.0))
+        assert a["det_snr"][0] >= 5.0 and a["det_snr"][0] == pytest.approx(meta["trigger_snr"])
+        # rendering the same visits again gives the same stamps (per-visit seeding)
+        _, b = alert_stamps(config, lcs, rows, nsigma=5.0, other_band_days=5.0)
+        np.testing.assert_array_equal(a["difference"], b["difference"])
+    if not detected:
+        pytest.skip("no system detected in this draw")
+
+
+def test_catalogue_host_moves_galaxy_to_the_sn_redshift():
+    from astropy.cosmology import FlatLambdaCDM
+
+    from jolteon_lightcurvelynx.config import REPO_ROOT
+    from jolteon_lightcurvelynx.imaging import catalogue_host
+
+    path = REPO_ROOT / "data/host_population/skypy_sn_hosts.csv"
+    if not path.exists():
+        pytest.skip("host catalogue not generated")
+    cosmo = FlatLambdaCDM(H0=70, Om0=0.315)
+    cfg = {"catalogue": str(path), "z_window": 0.05, "min_candidates": 20}
+    g = catalogue_host(cfg, np.random.default_rng(0), 0.6, cosmo, "ugrizy", {b: 1.0 for b in "ugrizy"})
+    assert abs(g.meta["z_catalogue"] - 0.6) < 0.05 and g.meta["z"] == 0.6
+    assert 0 < g.q <= 1 and g.re > 0 and set(g.flux) == set("ugrizy")
+    # a very low redshift falls back to the nearest catalogue galaxies, made brighter (dm < 0)
+    g = catalogue_host(cfg, np.random.default_rng(0), 0.006, cosmo, "ugrizy", {b: 1.0 for b in "ugrizy"})
+    assert g.meta["dm_shift"] < 0

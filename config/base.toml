@@ -35,6 +35,9 @@ r_v = 3.1
 # Postage stamps per visit (run_images.py; see src/jolteon_lightcurvelynx/imaging.py).
 stamp_pixels = 64   # at the survey pixel scale (0.2"/pixel for LSST) -> 12.8" stamps
 oversample = 5      # sub-pixels per pixel side for rendering galaxy light before the PSF
+compact_supersample = 8  # galaxies with a Sersic Re < 2 sub-pixels: sample this much finer per side. Before
+                         # 2026-12-02 this was effectively 1 (~10% of hosts, Re < 0.04", got ~0.5-3x their flux):
+                         # SN Ia alert/peak files made earlier have the bug; CC alert files were re-imaged with 8.
 seed = 0            # galaxy draws and pixel noise are seeded by (seed, object/system id)
 template_coadd = 20 # template = coadd of this many visits per band: one noise field per band with
                     # variance = single-visit background variance / template_coadd
@@ -72,6 +75,40 @@ q_high = 1.0
 abs_mag_r_mean = -22.0
 abs_mag_r_std = 0.5
 colour_minus_r = { u = 2.5, g = 1.0, r = 0.0, i = -0.4, z = -0.7, y = -0.9 }
+
+[imaging.profile]
+# Light profile of the host and lens galaxies (imaging.py, draw_shape), keeping each galaxy's centre, flux,
+# Re and angle: sersic (the population's single Sersic) | bulge_disk | clumpy | real (HST/COSMOS images)
+# | mix (each galaxy draws a kind with the mix weights). All achromatic. run_images.py --galaxy-profile
+# overrides kind and suffixes the outputs (e.g. alert_metadata_real.parquet).
+kind = "sersic"
+mix = { sersic = 0.25, bulge_disk = 0.25, clumpy = 0.25, real = 0.25 }
+mix_real = { sersic = 0.1667, bulge_disk = 0.1667, clumpy = 0.1667, real = 0.5 }  # COSMOS-heavy mix (kind = "mix_real")
+# Clumpy dropped from future work (user, 2026-12-07: single bright clumps looked like separate galaxies); mix and
+# mix_real keep their definitions so the files made with them stay correctly labelled.
+mix3 = { sersic = 0.3333, bulge_disk = 0.3333, real = 0.3334 }  # kind = "mix3": the default mix from now on
+
+[imaging.profile.roles]
+# kind = one of these names: a fixed profile per role (unlensed systems use the host's).
+lens_sersic_host_real = { lens = "sersic", host = "real" }
+
+[imaging.profile.bulge_disk]
+host_bt = [0.0, 0.4]        # B/T, uniform: star-forming hosts are disk-dominated
+lens_bt = [0.5, 0.9]        # lenses are bulge-dominated
+bulge_re_frac = [0.2, 0.5]  # bulge Re / disk Re
+bulge_q = [0.6, 1.0]        # bulge axis ratio (at least the disk's)
+
+[imaging.profile.clumpy]
+host_f = [0.1, 0.4]       # fraction of the light in clumps
+lens_f = [0.02, 0.1]      # early-type lenses: little clumpy light
+n_mean = 6                # Poisson mean number of clumps (at least 1)
+sigma_kpc = [0.1, 0.5]    # Gaussian clump size
+
+[imaging.profile.real]
+dir = "data/cosmos_real/COSMOS_23.5_training_sample"
+sample = "23.5"
+pixel_scale = 0.03  # arcsec, HST ACS F814W
+n_split = 2.5       # Sersic-fit n >= n_split: early types (lens light); below: late types (hosts)
 
 [passbands]
 preset = "LSST"

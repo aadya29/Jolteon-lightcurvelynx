@@ -109,7 +109,7 @@ def add_mw_dust(model, config: dict):
 # --------------------------------------------------------------------------------------------
 # Microlensing by stars in the lens galaxy
 # --------------------------------------------------------------------------------------------
-# Library: scripts/make_microlensing_library.py (GPU, jacob-hjortlund/microlensing; AGPL, kept as a
+# Library: simulations/scripts/make_microlensing_library.py (GPU, jacob-hjortlund/microlensing; AGPL, kept as a
 # separate tool). For each cell of a (kappa, gamma, kappa_star/kappa) grid it holds microlensing
 # tracks mu(r) / <mu>_map at random source positions of one magnification map, versus the half-light
 # radius r of a Gaussian source in units of theta_* (the Einstein radius of a 1 M_sun microlens; the
@@ -126,7 +126,7 @@ class MicrolensingLibrary:
     Parameters
     ----------
     path : str or Path
-        ``.npz`` written by ``scripts/make_microlensing_library.py --combine``.
+        ``.npz`` written by ``simulations/scripts/make_microlensing_library.py --combine``.
     """
 
     def __init__(self, path):

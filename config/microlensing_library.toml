@@ -1,5 +1,5 @@
 # Microlensing library for the lensed SN Ia simulations, built on a GPU by
-# scripts/make_microlensing_library.py (separate `microlensing` env; see CLUSTER_SETUP.md section 6).
+# simulations/scripts/make_microlensing_library.py (separate `microlensing` env; see CLUSTER_SETUP.md section 6).
 # The simulation reads `output` through [microlensing] library in config/lensed_snia_slsim.toml.
 # Lengths are in theta_*, the Einstein radius of a 1 M_sun microlens; the simulation converts the SN
 # photosphere to these units per image with z_l, z_s and v_phot.

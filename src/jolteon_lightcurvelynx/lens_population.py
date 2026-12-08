@@ -1,4 +1,4 @@
-"""Lens population drawn from an SLSim table (scripts/make_slsim_lens_table.py + combine_lens_tables.py).
+"""Lens population drawn from an SLSim table (simulations/scripts/make_slsim_lens_table.py + combine_lens_tables.py).
 
 Each simulated system is one table row, drawn with probability ``prob`` (the SN Ia rate hosted by the
 lensed source, per unit area; no detectability weighting). The row supplies the source redshift, the
@@ -7,7 +7,7 @@ lens equation is solved by caustics (``CausticsStrongLensSystem``), which draws 
 uniformly inside the multiple-imaging region.
 
 SLSim (lenstronomy) to caustics, validated on 75 lenses (images back-trace to the saved source to
-~1e-15", magnifications to 1e-5, delays to 3e-4 d; see DESIGN_NOTES.md):
+~1e-15", magnifications to 1e-5, delays to 3e-4 d; see simulations/DESIGN_NOTES.md):
 
     SIE           Rein = theta_E,  q = (1 - e) / (1 + e),  phi = atan2(e2, e1) / 2,  e = hypot(e1, e2)
     ExternalShear gamma_1, gamma_2 unchanged, centred at (-mass_x, -mass_y)
@@ -104,6 +104,19 @@ def load_slsim_table(config: dict) -> pd.DataFrame:
 
             warnings.warn(f"SLSim table reweighted to {diag['target']} has an effective sample size of only "
                           f"{diag['ess']:.0f}; generate more lenses in the target's redshift range.", stacklevel=2)
+    rate = slsim_cfg.get("source_rate")
+    if rate == "cc":
+        # The table's prob carries the SN Ia rate at z_s (SLSim's Oguri & Marshall 2010 rate, tabulated by
+        # SLSim in ``snia_rate_table``); swap it for the CC rate, ∝ the Madau & Dickinson (2014) SFR.
+        # The SN Ia host-mass factor in prob stays (hosts are now drawn from the catalogue; see TODO.md).
+        from jolteon_lightcurvelynx.models.core_collapse import md14_sfr
+
+        ia = pd.read_csv(_resolve(slsim_cfg["snia_rate_table"]))
+        z_s = table["z_source"].to_numpy() if "z_source" in table else table["z_s"].to_numpy()
+        p = table["prob"].to_numpy() * md14_sfr(z_s) / np.interp(z_s, ia["z"], ia["snia_rate"])
+        table["prob"] = p / p.sum()
+    elif rate not in (None, "snia"):
+        raise ValueError(f"[lens.slsim] source_rate {rate!r}: use 'snia' or 'cc'")
     table.insert(0, "row_id", np.arange(len(table)))
 
     table["lens_q"], table["lens_phi"] = _q_phi(table["mass_e1"], table["mass_e2"])
@@ -130,35 +143,112 @@ class WeightedTableSampler(TableSampler):
 
 
 class DroppingCausticsStrongLensSystem(CausticsStrongLensSystem):
-    """``CausticsStrongLensSystem`` that drops a system caustics cannot solve instead of stopping the batch.
+    """``CausticsStrongLensSystem`` that drops a system caustics cannot solve instead of stopping the batch,
+    and can restrict the source draw to where the SN could be detected (``mu_req``).
 
-    The parent raises ``RuntimeError`` for any per-system failure (mesh not closing, no strong-lensing
-    region, source outside the fov image, too many/few images; see its docstring) and so stops every
-    other system of the batch. Here such a system gets zero images, so ``ResolvedStrongLensModel`` drops
-    it, and the failure is recorded in ``failures`` (system index and caustics' message, which names the
-    system's parameters) so a run can check whether dropping biases the population. ``ValueError`` (input
-    errors, z_l >= z_s) still raises.
+    **Dropping.** The parent raises ``RuntimeError`` for any per-system failure (mesh not closing, no
+    strong-lensing region, source outside the fov image, too many/few images; see its docstring) and so stops
+    every other system of the batch. Here such a system gets zero images, so ``ResolvedStrongLensModel`` drops
+    it, and the failure is recorded in ``failures`` (system index and caustics' message) so a run can check
+    whether dropping biases the population. ``ValueError`` (input errors, z_l >= z_s) still raises.
+
+    **Required magnification** (``mu_req``, a node parameter; unset = the parent's caustic mode). The source
+    is drawn uniformly inside the caustics *and* where the total magnification is >= mu_req: candidates are
+    drawn uniformly in the caustics' bounding box until ``MU_REQ_K`` are accepted (or ``max_candidates``
+    drawn); the first accepted in draw order is the source (so it is uniform in that region). ``f_mu``
+    estimates the fraction of the multiply-imaged region with mu_tot >= mu_req (the acceptance rate times the
+    box area over the caustic area): the probability that the plain caustic-mode draw lands there.
+    ``n_in_caustic`` holds the number of accepted candidates (K, or fewer when max_candidates ran out). Each system then stands for f_mu of a plain draw, so the detected sample is weighted
+    (resampled) by f_mu. With mu_tot below mu_req the SN cannot be detected (see
+    ``core_collapse.mu_required_node``), so nothing detectable is lost. A system with no accepted candidate
+    gets zero images and f_mu = 0 (not detectable; not a failure). Caustic mode: f_mu = 1.
     """
 
-    def __init__(self, *args, **kwargs):
+    OUTPUTS = CausticsStrongLensSystem.OUTPUTS + ("f_mu", "n_in_caustic")  # mu_req is saved as an input
+    MU_REQ_K = 32  # accepted candidates before stopping (f_mu relative error ~ 1/sqrt(K))
+
+    def __init__(self, *args, mu_req=None, **kwargs):
         super().__init__(*args, **kwargs)
         self.failures = []
+        self.add_parameter("mu_req", mu_req, description="Required total magnification (None: caustic mode).")
+        self.arg_names.append("mu_req")
+        self._mu_req_now = None
+
+    def _empty_row(self, f_mu=np.nan):
+        empty = np.full(self._max_images, np.nan)
+        row = {name: empty.copy() for name in ("image_x", "image_y", "time_delays", "convergences",
+                                                "shear_1", "shear_2")}
+        row["macro_magnifications"] = np.zeros(self._max_images)
+        row.update(source_x=np.nan, source_y=np.nan, num_images=0, area=np.nan, bb_area=np.nan,
+                   mc_area=np.nan, n_draws=0, f_mu=f_mu, n_in_caustic=0)
+        return row
 
     def _solve_system(self, lens, values, rng, device, system_index):
+        mu_req = values.get("mu_req")
+        self._mu_req_now = None if mu_req is None or not np.isfinite(mu_req) else float(mu_req)
+        if mu_req is not None and np.isposinf(mu_req):
+            return self._empty_row(f_mu=0.0)  # no band can ever reach the detection floor
+        self._sampled = {"f_mu": 1.0, "n_in_caustic": 0}
         try:
-            return super()._solve_system(lens, values, rng, device, system_index)
+            row = super()._solve_system(lens, values, rng, device, system_index)
+        except _Undetectable:
+            return self._empty_row(f_mu=0.0)
         except RuntimeError as err:
             import warnings
 
             self.failures.append({"system_index": int(system_index), "message": str(err)})
             warnings.warn(f"Dropping lens system {system_index}: {str(err)[:300]}", stacklevel=2)
-            empty = np.full(self._max_images, np.nan)
-            row = {name: empty.copy() for name in ("image_x", "image_y", "time_delays", "convergences",
-                                                    "shear_1", "shear_2")}
-            row["macro_magnifications"] = np.zeros(self._max_images)
-            row.update(source_x=np.nan, source_y=np.nan, num_images=0, area=np.nan, bb_area=np.nan,
-                       mc_area=np.nan, n_draws=0)
-            return row
+            return self._empty_row()
+        row.update(self._sampled)
+        return row
+
+    def _sample_source(self, mesh, curves, region, rng, estimate_mc_area):
+        if region is not None or self._mu_req_now is None:
+            return super()._sample_source(mesh, curves, region, rng, estimate_mc_area)
+        from caustics import backend
+        from caustics.lenses.func.adaptive import caustic_area, total_magnification
+        from lightcurvelynx.models.caustics_lens_system import _inside_caustics
+
+        # Candidates uniform in the caustics' bounding box. The magnification test (mesh only, ~0.02 ms per
+        # point) runs on every candidate; the inside-the-caustics test (~0.3 ms per point) only on those with
+        # mu_tot >= mu_req. Stop after MU_REQ_K accepted (inside and mu_tot >= mu_req) or max_candidates drawn.
+        # f_mu = A(accepted region) / A(caustics), with A(accepted) = bb_area * p and p the acceptance rate:
+        # (K - 1) / (n - 1) when stopped at K accepted (unbiased under inverse binomial sampling), else k / n.
+        corners = backend.to_numpy(curves.source)
+        low, high = corners.min(axis=0), corners.max(axis=0)
+        bb_area = float(np.prod(high - low))
+        k = n = 0
+        drawn = None
+        while n < self._max_candidates and k < self.MU_REQ_K:
+            size = min(self._candidate_batch_size, self._max_candidates - n)
+            cand = rng.uniform(low, high, size=(size, 2))
+            pts = backend.as_array(cand, dtype=backend.float64, device=backend.device(curves.source))
+            mu = np.asarray(backend.to_numpy(total_magnification(pts[:, 0], pts[:, 1], mesh, batch_size=size)))
+            idx = np.flatnonzero(mu >= self._mu_req_now)  # NaN (outside the fov image) fails
+            ok = np.zeros(size, bool)
+            if len(idx):
+                ok[idx] = np.asarray(_inside_caustics(curves, pts[idx], batch_size=self._candidate_batch_size), bool)
+            hits = np.flatnonzero(ok)
+            if drawn is None and len(hits):
+                drawn = {"source_x": float(cand[hits[0], 0]), "source_y": float(cand[hits[0], 1]), "n_draws": n + hits[0] + 1}
+            if k + len(hits) >= self.MU_REQ_K:  # count candidates up to and including the K-th acceptance
+                n += int(hits[self.MU_REQ_K - k - 1]) + 1
+                k = self.MU_REQ_K
+            else:
+                n += size
+                k += len(hits)
+        p = (k - 1) / (n - 1) if k >= self.MU_REQ_K else k / n
+        area = float(caustic_area(curves))
+        self._sampled = {"f_mu": min(bb_area * p / area, 1.0), "n_in_caustic": k}
+        if drawn is None:
+            raise _Undetectable()
+        drawn["bb_area"] = bb_area
+        drawn["mc_area"] = np.nan
+        return drawn
+
+
+class _Undetectable(Exception):
+    """No candidate source inside the caustics reaches mu_req: the system cannot be detected."""
 
 
 def _fov(theta_e, factor, minimum):
@@ -251,7 +341,7 @@ def image_lensing_quantities(image_x, image_y, all_image_x, all_image_y, converg
     return kappa, gamma, kappa_star
 
 
-def build_slsim_lens_system(config: dict, rows: WeightedTableSampler, source, node_label: str):
+def build_slsim_lens_system(config: dict, rows: WeightedTableSampler, source, node_label: str, mu_req=None):
     """CausticsStrongLensSystem for the row drawn by ``rows``; the source must sit at ``rows.z_s``."""
     lens_cfg = config["lens"]
     lens_parameters = {
@@ -276,5 +366,7 @@ def build_slsim_lens_system(config: dict, rows: WeightedTableSampler, source, no
         init_res=lens_cfg["init_res"],
         min_img_sep=lens_cfg["min_img_sep"],
         max_images=lens_cfg["max_images"],
+        max_candidates=int(lens_cfg.get("max_candidates", 16384)),
+        mu_req=mu_req,
         node_label=node_label,
     )
