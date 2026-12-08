@@ -1,0 +1,17 @@
+# Conda environment for simulations, SBI (Simformer) and the SELDON alert filter.
+#   conda env create -f environment.yml && conda activate jolteon
+#   pip install -e ./lightcurvelynx      # submodule, BEFORE the line below (see CLUSTER_SETUP.md)
+#   pip install -e ".[dev]"
+# For the exact versions used for the results: pip install -r requirements-lock.txt (after the lightcurvelynx step).
+# Microlensing maps need a separate GPU env (CLUSTER_SETUP.md section 6); slsim table generation another (`slsim`).
+name: jolteon
+channels: [conda-forge]
+dependencies:
+  - python=3.12
+  - pip
+  - pip:
+      - torch
+      - scikit-learn
+      - tabulate
+      - pyarrow
+      - "hyrax_seldon @ git+https://github.com/lincc-frameworks/hyrax_seldon.git@914454d3ad08704d024ccb657861d59dde7e8175"

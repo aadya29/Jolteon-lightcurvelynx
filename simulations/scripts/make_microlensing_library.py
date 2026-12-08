@@ -14,10 +14,10 @@ For every cell of the (kappa, gamma, kappa_star/kappa) grid in ``config/microlen
      up to ~15% (smoke test, 2026-11-17), which dividing by the theoretical value would turn into a bias.
      The ratio is kept per cell as ``map_mean_over_macro``.
 
-Usage (see scripts/submit_microlensing_library.sh):
-    python scripts/make_microlensing_library.py --list                 # number of cells
-    python scripts/make_microlensing_library.py --task 3 --ntasks 40   # cells 3, 43, 83, ... -> cells/
-    python scripts/make_microlensing_library.py --combine              # cells/ -> library .npz
+Usage (see simulations/scripts/submit_microlensing_library.sh):
+    python simulations/scripts/make_microlensing_library.py --list                 # number of cells
+    python simulations/scripts/make_microlensing_library.py --task 3 --ntasks 40   # cells 3, 43, 83, ... -> cells/
+    python simulations/scripts/make_microlensing_library.py --combine              # cells/ -> library .npz
 """
 
 import argparse
@@ -28,7 +28,7 @@ from pathlib import Path
 
 import numpy as np
 
-REPO_ROOT = Path(__file__).resolve().parents[1]
+REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
 def load(config_path):
@@ -68,7 +68,9 @@ def make_cell(cfg, index, kappa, gamma, frac):
     half, npix = float(cfg["half_length"]), int(cfg["num_pixels"])
     t = time.time()
     ipm = IPM(
-        kappa_tot=kappa, shear=gamma, kappa_star=frac * kappa, theta_star=1.0,
+        # IPM keeps kappa_tot at lower precision and rejects kappa_star > kappa_tot as read back (frac = 1 failed,
+        # 2026-11-19): stay a part in 1e6 below.
+        kappa_tot=kappa, shear=gamma, kappa_star=frac * kappa * (1.0 - 1e-6), theta_star=1.0,
         mass_function=cfg["mass_function"], m_solar=1.0, m_lower=cfg["m_lower"], m_upper=cfg["m_upper"],
         half_length_y1=half, half_length_y2=half, num_pixels_y1=npix, num_pixels_y2=npix,
         random_seed=int(cfg["seed"]) + index + 1,  # 0 is reserved for star files

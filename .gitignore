@@ -16,8 +16,14 @@ data/microlensing/
 # simulation outputs and generated runtime configs
 results/*
 !results/.gitkeep
+simulations/results/
+seldon/results/
+simformer/results/
 runtime_config.toml
 
 
 # run logs (scripts write logs/<name>_<time>.log; follow logs/<name>_latest.log)
 logs/
+
+# local environment variables (see .env.example)
+.env

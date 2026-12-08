@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Combine SLSim lens-table strata into one SN-rate-weighted lensed SN Ia population.
 
-Run in either env (pandas only), after scripts/make_slsim_lens_table.py:
+Run in either env (pandas only), after simulations/scripts/make_slsim_lens_table.py:
 
-    python scripts/combine_lens_tables.py data/lens_population/slsim_gg_lenses_zA.csv \
+    python simulations/scripts/combine_lens_tables.py data/lens_population/slsim_gg_lenses_zA.csv \
         data/lens_population/slsim_gg_lenses_zB.csv --out data/lens_population/slsim_lensed_snia_rates.csv
 
 Each input is one generator run (a z_s range over a total sky area). Rows of the same z_s range
@@ -17,7 +17,7 @@ extended later with more runs. Added columns:
 
 This is the lens-weighted, SN-rate-weighted population of *all* lensed SNe Ia with 0.5" or wider
 images. Detectability (magnification bias against a survey depth) is not applied here; see
-scripts/add_detectability_weights.py for the optional step that does.
+simulations/scripts/add_detectability_weights.py for the optional step that does.
 """
 
 import argparse
@@ -30,7 +30,7 @@ import pandas as pd
 
 
 # Run log (stdlib-only module; also importable from the slsim env, where the package isn't installed).
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from jolteon_lightcurvelynx.runlog import start_log  # noqa: E402
 
 

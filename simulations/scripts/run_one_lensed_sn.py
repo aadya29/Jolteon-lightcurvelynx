@@ -1,10 +1,10 @@
 #!/usr/bin/env python
 """End-to-end test: simulate a lensed SN Ia, render every visit's postage stamp, and plot them.
 
-    python scripts/run_one_lensed_sn.py --seed 0                    # the first system drawn, bright or not
-    python scripts/run_one_lensed_sn.py --min-snr 10 --min-images 2 # search for a bright one
-    python scripts/run_one_lensed_sn.py --min-snr 5 --min-images 2 --min-separation 1.0   # a resolved one
-    python scripts/run_one_lensed_sn.py --table <SLSim population CSV> ...
+    python simulations/scripts/run_one_lensed_sn.py --seed 0                    # the first system drawn, bright or not
+    python simulations/scripts/run_one_lensed_sn.py --min-snr 10 --min-images 2 # search for a bright one
+    python simulations/scripts/run_one_lensed_sn.py --min-snr 5 --min-images 2 --min-separation 1.0   # a resolved one
+    python simulations/scripts/run_one_lensed_sn.py --table <SLSim population CSV> ...
 
 Most systems drawn by SN rate are too faint to see (no detectability weighting), so with --min-snr
 the script draws candidate systems in batches of --batch and keeps the brightest: ranked by the
@@ -22,7 +22,7 @@ lightcurvelynx on the OpSim baseline (sky position and t0 drawn over the survey;
 dust) -> postage stamps per visit with caustics ray-tracing of the host and the SLSim lens/host light.
 
 Writes lightcurves.pkl, images/system_*.npz and summary.png to --out (default
-results/lensed_snia_slsim_e2e/seed<N>). Also checks that the lens rebuilt for the images reproduces
+simulations/results/lensed_snia_slsim_e2e/seed<N>). Also checks that the lens rebuilt for the images reproduces
 the simulated image positions, magnifications and delays.
 """
 
@@ -50,7 +50,7 @@ from jolteon_lightcurvelynx.imaging import _arr, load_stamps, object_groups, reb
 from jolteon_lightcurvelynx.simulate import run_simulation  # noqa: E402
 
 # Run log (stdlib-only module; also importable from the slsim env, where the package isn't installed).
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from jolteon_lightcurvelynx.runlog import start_log  # noqa: E402
 
 
@@ -282,7 +282,7 @@ def main():
         config["lens"]["slsim"]["table"] = args.table
     searching = args.min_snr > 0 or args.min_separation > 0
     kind = "resolved" if args.min_separation > 0 else "bright" if searching else ""
-    out = args.out or REPO_ROOT / "results" / "lensed_snia_slsim_e2e" / f"{kind + '_' if kind else ''}seed{args.seed}"
+    out = args.out or REPO_ROOT / "simulations" / "results" / "lensed_snia_slsim_e2e" / f"{kind + '_' if kind else ''}seed{args.seed}"
     config["output"]["results_dir"] = str(out)
     config["output"]["n_samples"] = args.batch if searching else 1
 

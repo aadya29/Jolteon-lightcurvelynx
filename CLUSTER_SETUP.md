@@ -1,13 +1,13 @@
 # Setting up and running on a cluster (or any Linux/macOS machine)
 
 Everything except microlensing runs on CPUs. The microlensing magnification maps need an NVIDIA GPU
-(section 6). Background on every choice is in [DESIGN_NOTES.md](DESIGN_NOTES.md); the work list is
+(section 6). Background on every choice is in [simulations/DESIGN_NOTES.md](simulations/DESIGN_NOTES.md); the work list is
 [TODO.md](TODO.md).
 
 | What | Needs | Conda env |
 |---|---|---|
-| Simulations, images, tests, analysis (`run_sim.py`, `run_images.py`, `scripts/run_one_lensed_sn.py`, ...) | CPU | `jolteon` |
-| Regenerating the SLSim lens table (`scripts/make_slsim_lens_table.py`) | CPU, many cores | `slsim` |
+| Simulations, images, tests, analysis (`run_sim.py`, `run_images.py`, `simulations/scripts/run_one_lensed_sn.py`, ...) | CPU | `jolteon` |
+| Regenerating the SLSim lens table (`simulations/scripts/make_slsim_lens_table.py`) | CPU, many cores | `slsim` |
 | Microlensing magnification maps (`jacob-hjortlund/microlensing`) | NVIDIA GPU, CUDA | `microlensing` (separate; AGPL-3.0) |
 
 ## 1. Clone (with the submodule)
@@ -68,11 +68,11 @@ them at scratch space before running, e.g. `export XDG_CACHE_HOME=$SCRATCH/.cach
 ```bash
 conda activate jolteon
 python -m pytest tests                 # 22 tests, a few minutes; uses the submodule's small test OpSim
-python scripts/run_one_lensed_sn.py --seed 0        # one SLSim lensed SN end to end on the full OpSim
+python simulations/scripts/run_one_lensed_sn.py --seed 0        # one SLSim lensed SN end to end on the full OpSim
 tail -f logs/e2e_seed0_latest.log
 ```
 
-Expected: `DONE` at the end of the log; outputs in `results/lensed_snia_slsim_e2e/seed0/`
+Expected: `DONE` at the end of the log; outputs in `simulations/results/lensed_snia_slsim_e2e/seed0/`
 (`summary.png`, `stamps.png`, `images/*.npz`). The scripts stop with a clear message if started outside
 the `jolteon` env.
 
@@ -83,11 +83,11 @@ command, PID, git commits, progress with ETA, and `DONE` / `FAILED` / `STOPPED`.
 
 | Task | Command | Log |
 |---|---|---|
-| Find a resolved, detected lensed SN | `python scripts/run_one_lensed_sn.py --min-snr 5 --min-images 2 --min-separation 1.0 --batch 10 --seed N` | `logs/e2e_resolved_seedN_latest.log` |
-| Find a bright one | `python scripts/run_one_lensed_sn.py --min-snr 10 --min-images 2 --seed N` | `logs/e2e_bright_seedN_latest.log` |
+| Find a resolved, detected lensed SN | `python simulations/scripts/run_one_lensed_sn.py --min-snr 5 --min-images 2 --min-separation 1.0 --batch 10 --seed N` | `logs/e2e_resolved_seedN_latest.log` |
+| Find a bright one | `python simulations/scripts/run_one_lensed_sn.py --min-snr 10 --min-images 2 --seed N` | `logs/e2e_bright_seedN_latest.log` |
 | A population (`n_samples` in the config) | `python run_sim.py lensed_snia_slsim` (also `snia`, `snia_bayesn`, `sn_cc`, `lensed_snia`) | `logs/run_sim_<class>_latest.log` |
 | Stamps for a population | `python run_images.py lensed_snia_slsim --n 50` | `logs/run_images_<class>_latest.log` |
-| Compare the lens table with the target redshifts | `python scripts/compare_z_populations.py` | `logs/compare_z_populations_latest.log` |
+| Compare the lens table with the target redshifts | `python simulations/scripts/compare_z_populations.py` | `logs/compare_z_populations_latest.log` |
 
 Results go to `results/` (git-ignored). Settings live in `config/*.toml`: `base.toml` (survey, Milky
 Way dust, imaging, template coadd depth), `snia_bayesn.toml` (SN population),
@@ -109,7 +109,7 @@ module load anaconda3
 conda activate jolteon
 export OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1
 cd $SLURM_SUBMIT_DIR
-python scripts/run_one_lensed_sn.py --min-snr 5 --min-images 2 --min-separation 1.0 --batch 10 --seed $SLURM_ARRAY_TASK_ID
+python simulations/scripts/run_one_lensed_sn.py --min-snr 5 --min-images 2 --min-separation 1.0 --batch 10 --seed $SLURM_ARRAY_TASK_ID
 ```
 
 Submit an array of seeds with `sbatch --array=0-19 job.sh`. Memory: the full OpSim table is a few
@@ -159,10 +159,10 @@ The simulation never imports the microlensing package; it reads a library file. 
 grid (`config/microlensing_library.toml`), on GPUs:
 
 ```bash
-python scripts/make_microlensing_library.py --list | head -1   # number of (kappa, gamma, kappa_*/kappa) cells
+python simulations/scripts/make_microlensing_library.py --list | head -1   # number of (kappa, gamma, kappa_*/kappa) cells
 mkdir -p logs
-sbatch scripts/submit_microlensing_library.sh                  # 40 H100 tasks; resubmit to resume
-python scripts/make_microlensing_library.py --combine           # -> data/microlensing/library.npz
+sbatch simulations/scripts/submit_microlensing_library.sh                  # 40 H100 tasks; resubmit to resume
+python simulations/scripts/make_microlensing_library.py --combine           # -> data/microlensing/library.npz
 ```
 
 Then set `[microlensing] enabled = true` in `config/lensed_snia_slsim.toml`. Each image then records
@@ -180,12 +180,12 @@ git clone --depth 1 https://github.com/LSST-strong-lensing/slsim.git ../slsim-re
 pip install -r ../slsim-repo/requirements.txt sncosmo
 pip install --no-deps -e ../slsim-repo      # editable, so SLSim finds its data/ folder
 
-python scripts/make_slsim_lens_table.py --n-real 300 --area 0.1 --workers 16 --z-s-max 1.5 --seed0 2000 \
+python simulations/scripts/make_slsim_lens_table.py --n-real 300 --area 0.1 --workers 16 --z-s-max 1.5 --seed0 2000 \
     --out data/lens_population/slsim_gg_lenses_zA2.csv
 conda activate jolteon
-python scripts/combine_lens_tables.py data/lens_population/slsim_gg_lenses_zA.csv data/lens_population/slsim_gg_lenses_zA2.csv \
+python simulations/scripts/combine_lens_tables.py data/lens_population/slsim_gg_lenses_zA.csv data/lens_population/slsim_gg_lenses_zA2.csv \
     --out data/lens_population/slsim_lensed_snia_rates.csv
-python scripts/compare_z_populations.py
+python simulations/scripts/compare_z_populations.py
 ```
 
 Use a new `--seed0` for each extra run of a stratum. Notes: SLSim's `setup.py` does not install its

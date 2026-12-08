@@ -4,7 +4,7 @@
 Run this in the ``slsim`` conda env (NOT ``jolteon``): SLSim is used only to generate the
 population; the simulation pipeline never imports it.
 
-    /Users/amazi/anaconda3/envs/slsim/bin/python scripts/make_slsim_lens_table.py \
+    /Users/amazi/anaconda3/envs/slsim/bin/python simulations/scripts/make_slsim_lens_table.py \
         --n-real 8 --area 0.1 --out data/lens_population/slsim_gg_lenses.csv
 
 What it does, per realization (a fresh SkyPy galaxy catalogue of ``--area`` deg^2):
@@ -47,7 +47,7 @@ import numpy as np
 import pandas as pd
 
 # Run log (stdlib-only module; this script runs in the slsim env, where the package isn't installed).
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from jolteon_lightcurvelynx.runlog import Progress, start_log  # noqa: E402
 
 BANDS = ["u", "g", "r", "i", "z", "y"]  # u: see _add_u_magnitudes
@@ -260,12 +260,92 @@ def run_realization(args):
     return real_id, rows
 
 
+def run_host_realization(args):
+    """One SkyPy realization -> SN Ia host candidates (``--hosts`` mode; unlensed SN hosts).
+
+    The same SkyPy red + blue galaxies (with u) and the same SLSim ``Galaxies`` -> ``Source`` conversion
+    as the lensed hosts (``single_sersic``; magnitude, R_sersic, n_sersic, e1, e2 per band from
+    ``Source.kwargs_extended_light``), so unlensed and lensed hosts follow one galaxy model. Galaxies
+    with z_s_min < z < z_s_max are resampled ``n_keep`` times with replacement, with probability
+    proportional to M*^0.74 (Sullivan et al. 2006, as for the lensed hosts): within any redshift
+    window the catalogue is then distributed as SN Ia hosts, so a host is drawn uniformly from it.
+    """
+    real_id, cfg = args
+    warnings.filterwarnings("ignore")
+
+    from astropy.cosmology import FlatLambdaCDM
+    from astropy.table import vstack
+    from astropy.units import Quantity
+
+    import slsim.Pipelines as pipelines
+    from slsim.Sources.SourcePopulation.galaxies import Galaxies
+
+    seed = cfg["seed0"] + real_id
+    np.random.seed(seed)
+    cosmo = FlatLambdaCDM(H0=cfg["H0"], Om0=cfg["Om0"])
+    sky_area = Quantity(cfg["area"], "deg2")
+    pipe = pipelines.SkyPyPipeline(skypy_config=None, sky_area=sky_area, filters=None)
+    red, blue = pipe.red_galaxies, pipe.blue_galaxies
+    for table in (red, blue):
+        _add_u_magnitudes(table, pipe._pipeline["cosmology"])
+    red["galaxy_type"], blue["galaxy_type"] = "red", "blue"
+    all_galaxies = vstack([red, blue])
+    galaxies = Galaxies(galaxy_list=all_galaxies, cosmo=cosmo, sky_area=sky_area, catalog_type="skypy",
+                        extended_source_type="single_sersic")
+
+    z = np.asarray(all_galaxies["z"], dtype=float)
+    m_star = np.asarray(all_galaxies["stellar_mass"], dtype=float)
+    pool = np.flatnonzero((z > cfg["z_s_min"]) & (z < cfg["z_s_max"]))
+    w = m_star[pool] ** SN_HOST_MASS_EXPONENT
+    picks = np.random.default_rng(seed).choice(pool, size=cfg["n_keep"], replace=True, p=w / w.sum())
+    rows, cache = [], {}
+    for i in picks:
+        if i not in cache:
+            source = galaxies.draw_source(galaxy_index=int(i))
+            row = {"realization": real_id, "galaxy_index": int(i), "z": float(z[i]), "host_M_star": float(m_star[i]),
+                   "host_type": str(all_galaxies["galaxy_type"][i])}
+            for band in BANDS:
+                k = source.kwargs_extended_light(band=band)[1][0]
+                row[f"host_mag_{band}"] = float(k["magnitude"])
+                if band == BANDS[0]:
+                    row["host_re"], row["host_n"] = float(k["R_sersic"]), float(k["n_sersic"])
+                    row["host_e1"], row["host_e2"] = float(k["e1"]), float(k["e2"])
+            cache[i] = row
+        rows.append(cache[i])
+    return real_id, rows
+
+
 def _git_commit(path):
     try:
         out = subprocess.run(["git", "-C", str(path), "rev-parse", "--short", "HEAD"], capture_output=True, text=True)
         return out.stdout.strip() or None
     except OSError:
         return None
+
+
+def write_hosts(args, jobs):
+    """``--hosts`` mode: SN Ia host catalogue for unlensed SNe."""
+    log = start_log(f"slsim_hosts_{args.out.stem}")
+    log.info(f"{len(jobs)} realizations x {args.area} deg^2, {args.hosts} M*^0.74-weighted hosts each, "
+             f"{args.z_s_min} < z < {args.z_s_max}, seeds {args.seed0 + args.first}+ -> {args.out}")
+    frames = []
+    progress = Progress(log, len(jobs), "realizations", every=1)
+    with get_context("spawn").Pool(args.workers) as pool:
+        for real_id, rows in pool.imap_unordered(run_host_realization, jobs):
+            frames.append(pd.DataFrame(rows))
+            progress.step(note=f"realization {real_id}: {len(set(r['galaxy_index'] for r in rows))} distinct galaxies")
+    table = pd.concat(frames, ignore_index=True).sort_values(["realization", "z"]).reset_index(drop=True)
+    table.to_csv(args.out, index=False)
+    import slsim
+
+    meta = {"created": date.today().isoformat(), "n_rows": int(len(table)),
+            "n_distinct": int(table.drop_duplicates(["realization", "galaxy_index"]).shape[0]),
+            "n_realizations": len(jobs), "area_per_realization_deg2": args.area, "seeds": [args.seed0 + i for i, _ in jobs],
+            "z_range": [args.z_s_min, args.z_s_max], "cosmology": {"H0": args.H0, "Om0": args.Om0},
+            "weights": "rows resampled with replacement with p ∝ M*^0.74 (Sullivan et al. 2006); draw a host uniformly "
+                       "among rows in a redshift window", "slsim_commit": _git_commit(Path(slsim.__file__).parents[1])}
+    args.out.with_suffix(".meta.json").write_text(json.dumps(meta, indent=2))
+    log.info(f"{meta['n_rows']} rows ({meta['n_distinct']} distinct galaxies) -> {args.out}")
 
 
 def main():
@@ -282,12 +362,17 @@ def main():
     parser.add_argument("--Om0", type=float, default=0.315)
     parser.add_argument("--workers", type=int, default=6)
     parser.add_argument("--out", type=Path, default=Path("data/lens_population/slsim_gg_lenses.csv"))
+    parser.add_argument("--hosts", type=int, default=0, metavar="N_KEEP",
+                        help="instead of lenses, write N_KEEP SN Ia host candidates per realization (M*^0.74-weighted "
+                             "SkyPy galaxies with z_s_min < z < z_s_max) for unlensed SNe; see run_host_realization")
     args = parser.parse_args()
 
     cfg = {k: getattr(args, k) for k in ("area", "seed0", "min_sep", "max_sep", "H0", "Om0")}
-    cfg.update(z_s_min=args.z_s_min, z_s_max=args.z_s_max)
+    cfg.update(z_s_min=args.z_s_min, z_s_max=args.z_s_max, n_keep=args.hosts)
     jobs = [(i, cfg) for i in range(args.first, args.first + args.n_real)]
     args.out.parent.mkdir(parents=True, exist_ok=True)
+    if args.hosts:
+        return write_hosts(args, jobs)
 
     log = start_log(f"slsim_table_{args.out.stem}")  # follow: tail -f logs/slsim_table_<out stem>_latest.log
     log.info(f"{len(jobs)} realizations x {args.area} deg^2, z_s {args.z_s_min}-{args.z_s_max}, seeds {args.seed0 + args.first}+, "

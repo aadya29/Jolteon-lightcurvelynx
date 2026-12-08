@@ -1,9 +1,9 @@
 #!/usr/bin/env python
 """Add detectability (magnification-bias) weights to an SLSim lens table.
 
-Run in the ``jolteon`` env, after scripts/make_slsim_lens_table.py:
+Run in the ``jolteon`` env, after simulations/scripts/make_slsim_lens_table.py:
 
-    python scripts/add_detectability_weights.py data/lens_population/slsim_gg_lenses.csv
+    python simulations/scripts/add_detectability_weights.py data/lens_population/slsim_gg_lenses.csv
 
 SLSim draws each lens with a source position uniform in the multiple-imaging region, so one row is
 one (lens, position) draw and its image magnifications already carry the magnification bias. The
@@ -51,7 +51,7 @@ from jolteon_lightcurvelynx.bayesncosmo import BAYESNSource
 from jolteon_lightcurvelynx.config import REPO_ROOT, load_config
 
 # Run log (stdlib-only module; also importable from the slsim env, where the package isn't installed).
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from jolteon_lightcurvelynx.runlog import start_log  # noqa: E402
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Extract (z_lens, z_source, theta_E) from N. Arendse's lensed SN Ia catalogue into a small CSV.
 
-    python scripts/extract_arendse_redshifts.py <clone of github.com/Nikki1510/lensed_supernova_simulator_tool>
+    python simulations/scripts/extract_arendse_redshifts.py <clone of github.com/Nikki1510/lensed_supernova_simulator_tool>
 
 Used with the author's permission. Her catalogue (lensed_SN_catalog/Baselinev3_0_{doubles,quads}.pkl,
 5,000 each) holds lensed SNe Ia drawn from the Wojtak et al. (2019) joint (z_lens, z_SN, theta_E)
@@ -30,7 +30,7 @@ from pathlib import Path
 import pandas as pd
 from pandas.compat import pickle_compat
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from jolteon_lightcurvelynx.runlog import start_log  # noqa: E402
 
 ALLOWED = {

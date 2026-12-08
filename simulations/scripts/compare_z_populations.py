@@ -1,13 +1,13 @@
 #!/usr/bin/env python
 """Compare an SLSim lens table with a target redshift sample, before and after reweighting.
 
-    python scripts/compare_z_populations.py                     # uses config/lensed_snia_slsim.toml
-    python scripts/compare_z_populations.py --table <combined CSV> --target <z_lens,z_source CSV>
+    python simulations/scripts/compare_z_populations.py                     # uses config/lensed_snia_slsim.toml
+    python simulations/scripts/compare_z_populations.py --table <combined CSV> --target <z_lens,z_source CSV>
 
 Plots weighted z_l, z_s, theta_E (SLSim: the SIE parameter) and the (z_l, z_s) plane for the target,
 the SLSim table as generated (SN-rate weights) and the SLSim table reweighted to the target's joint
 distribution of [lens.slsim] target_columns, and
-logs effective sample sizes. Writes <out>.png (default results/lens_population/z_comparison.png).
+logs effective sample sizes. Writes <out>.png (default simulations/results/lens_population/z_comparison.png).
 """
 
 
@@ -28,7 +28,7 @@ import pandas as pd
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "src"))
 from jolteon_lightcurvelynx.config import REPO_ROOT, load_config  # noqa: E402
 from jolteon_lightcurvelynx.lens_population import reweight_to_target  # noqa: E402
 from jolteon_lightcurvelynx.runlog import start_log  # noqa: E402
@@ -45,7 +45,7 @@ def main():
     parser.add_argument("--config", default="config/lensed_snia_slsim.toml")
     parser.add_argument("--table", default=None)
     parser.add_argument("--target", default=None)
-    parser.add_argument("--out", type=Path, default=REPO_ROOT / "results" / "lens_population" / "z_comparison.png")
+    parser.add_argument("--out", type=Path, default=REPO_ROOT / "simulations" / "results" / "lens_population" / "z_comparison.png")
     args = parser.parse_args()
     log = start_log("compare_z_populations")
 

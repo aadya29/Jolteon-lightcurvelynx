@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lensed SN SBI schematics</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: clinical engineering datasheet, exact and calm.
+   IDEA: an instrument datasheet: one block diagram per subsystem, specs beside it.
+   PICTURE: two large hand-drawn block diagrams (simulation pipeline, network) as the page's centre.
+   COLOUR and TYPE: cobalt title strip, white, black, pale cobalt zones; Space Grotesk 600 + Inter.
+   LAYOUT: narrow title strip, then each diagram full width with spec tables underneath. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0b0d12,#e8ebf5);--mute:light-dark(#4a5064,#a2a9c0);--zone:light-dark(#eef2ff,#121a33);--panel:light-dark(#ffffff,#0e1428);--co:light-dark(#1240e0,#7d9bff);--copale:light-dark(#dbe4ff,#1b2a5c);--line:light-dark(#c9d2ec,#2a355c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;font-weight:600;line-height:1.1;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(28px,4vw,42px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:19px;margin-top:1.4em}
+.strip{background:#1240e0;color:#fff;padding:22px max(5vw,16px)}
+.strip p{margin:.3em 0 0;max-width:70ch;color:#dfe6ff}
+.band{padding:clamp(28px,4vw,56px) max(5vw,16px)}
+.band.z{background:var(--zone)}
+.wrap{max-width:1240px;margin:0 auto}
+nav.scroll{display:flex;gap:18px;padding:12px max(5vw,16px);border-bottom:1px solid var(--line);white-space:nowrap}
+nav a{color:var(--co);text-decoration:none;font-weight:600;padding:10px 0}
+nav a:focus-visible{outline:2px solid var(--co);outline-offset:3px}
+figure{margin:18px 0 0}
+.dia{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.dia svg{display:block;width:100%;min-width:880px;height:auto;color:var(--ink)}
+figcaption{color:var(--mute);font-size:15px;margin-top:10px;max-width:90ch}
+svg .b{fill:var(--panel);stroke:var(--ink);stroke-opacity:.55;stroke-width:1.2}
+svg .b.l{fill:var(--copale);stroke:var(--co);stroke-opacity:1}
+svg .b.u{stroke-dasharray:5 4}
+svg .b.k{fill:var(--zone)}
+svg .zone{fill:var(--zone)}
+svg text{fill:currentColor;font:12px Inter,sans-serif}
+svg text.h{font-weight:600;font-size:13px}
+svg text.g{font:600 14px "Space Grotesk",Inter,sans-serif}
+svg text.m{fill:var(--mute);font-size:11.5px}
+svg text.c{fill:var(--co);font-weight:600}
+svg .ar{fill:none;stroke:currentColor;stroke-width:1.3}
+svg .ar.co{stroke:var(--co)}
+svg .tok{fill:var(--co);opacity:.18}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px}
+ul{padding-left:1.2em}li{margin:.3em 0;max-width:72ch}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:600}td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+code{font-size:.92em;overflow-wrap:anywhere}
+.key{display:flex;flex-wrap:wrap;gap:18px;font-size:14px;color:var(--mute);margin-top:10px}
+.sw{display:inline-block;width:22px;height:14px;vertical-align:-2px;margin-right:6px;border:1.2px solid var(--ink);border-radius:2px}
+.sw.l{background:var(--copale);border-color:var(--co)}.sw.u{border-style:dashed}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}html{scroll-padding-top:72px}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head><body>
+
+<header class="strip"><div class="wrap">
+<h1>Lensed SN Ia alerts to posteriors: simulation and network schematics</h1>
+<p>How each training example is made (alert selection, catalogue hosts, as of 1 December 2026) and how the Simformer turns it into N, image positions, magnifications and delays. Settings are read from the code; the network shown is the dense-attention ResNet now training.</p>
+</div></header>
+<nav class="scroll"><a href="#pipeline">Simulation pipeline</a><a href="#arch">Network architecture</a><a href="#tokens">Targets</a><a href="#budget">Parameter budget</a><a href="#files">Where it lives</a></nav>
+
+<section class="band" id="pipeline"><div class="wrap">
+<h2>One system's path from a random draw to a training example</h2>
+<p>Every system goes down the same column of stages. The two classes differ only in the first stage and in where the host sits. About a quarter of lensed draws and a sixth of unlensed draws trigger an alert; the rest keep only their metadata.</p>
+<figure>
+<div class="dia"><svg id="pipe" viewBox="0 0 1100 1110" role="img" aria-label="Simulation pipeline: draw lensed or unlensed system, compute light curves at Rubin visits, build the scene, render visits, detect the first 5-sigma alert, save, and prepare 32 by 32 crops for training."></svg></div>
+<div class="key"><span><span class="sw l"></span>lensed systems only</span><span><span class="sw u"></span>unlensed systems only</span><span><span class="sw"></span>both classes</span></div>
+<figcaption>The simulation pipeline. The lensed branch gets its images from the caustics solver; the unlensed branch is a single image with μ = 1. From the light curves onward both classes share every step.</figcaption>
+</figure>
+
+<div class="cols">
+<div>
+<h3>What each stage does</h3>
+<ul>
+<li><b>Draw systems.</b> A lensed system is a row of the SLSim lens table (lens and source redshifts, Einstein radius, SIE + shear + convergence) plus a source position inside the region that makes several images. caustics solves the lens equation for each image's position, magnification and delay.</li>
+<li><b>Light curves.</b> BayeSN gives the SN Ia spectrum; lightcurvelynx integrates it through the Rubin bands at every OpSim visit. Image <i>i</i> is the same SN scaled by μ<sub>i</sub> and shifted by Δt<sub>i</sub>.</li>
+<li><b>Scene.</b> Everything that lands on the detector besides the SN: the lens galaxy (lensed only) and a host galaxy from the SkyPy catalogue, with the SN placed according to the host's light profile.</li>
+<li><b>Render.</b> Only visits whose noise-free S/N could reach 3 are rendered. Each gives a science image, the deep template (no SN) and their difference after matching the template's PSF to the visit's.</li>
+</ul>
+</div>
+<div>
+<h3>How the alert is chosen</h3>
+<ul>
+<li><b>Matched filter.</b> The difference image is convolved with the PSF and divided by the noise convolved with PSF², giving an S/N map. This is how Rubin finds point sources, so blended images count once, as one source.</li>
+<li><b>Hit.</b> A pixel at ≥ 5σ within one FWHM of a true SN image. Subtraction residuals elsewhere (5–10σ in about 5% of stamps) are logged as <code>max_snr_elsewhere</code> but never trigger.</li>
+<li><b>Trigger.</b> The earliest visit with a hit, in any band. It usually falls on the light curve's first S/N ≥ 5 point; median rest phase about −2 to −4 days.</li>
+<li><b>Colour.</b> Each other band contributes its first visit within 5 days after the trigger, so an alert has 1–4 bands, mostly 1–2.</li>
+</ul>
+</div>
+</div>
+</div></section>
+
+<section class="band z" id="arch"><div class="wrap">
+<h2>The network: one encoder, two heads, 7.8 million parameters</h2>
+<p>The encoder turns the stamps and scalars into 65 tokens. The N head classifies straight from those tokens. The transformer reads them together with 15 target tokens and predicts the noise that was added to each target; repeating that prediction while removing the noise draws posterior samples.</p>
+<figure>
+<div class="dia"><svg id="net" viewBox="0 0 1180 700" role="img" aria-label="Simformer architecture: ResNet stamp encoder and scalar MLP make 65 observation tokens; 15 theta tokens are embedded with value, id, condition flag and noise level; a 6-layer transformer predicts the noise on theta tokens; an N head classifies from pooled encoder tokens. Inference runs 256 reverse diffusion steps."></svg></div>
+<figcaption>The dense-attention ResNet Simformer. The N head reads the encoder's tokens before the transformer, so the classifier and the posterior share an encoder but not the transformer. The bottom row is inference: the same network is called 256 times per posterior draw.</figcaption>
+</figure>
+
+<div class="cols">
+<div>
+<h3>Training, step by step</h3>
+<ul>
+<li>Take a batch of 512 systems; rotate by 90° steps and mirror at random, with the same transform applied to the target positions.</li>
+<li>Draw a noise level σ for each system, log-uniform between 10⁻³ and 15, and add σε to the standardised targets.</li>
+<li>In half the batches, mark a random fraction (up to 70%) of the present targets as known and leave them clean. This teaches all conditionals at once, such as delays given positions and μ.</li>
+<li>The network predicts ε for every unknown target. Loss = squared error on those, plus 0.5 × the N cross-entropy. AdamW, learning rate 3 × 10⁻⁴ with 1,000-step warm-up and cosine decay, bf16, 120,000 steps.</li>
+</ul>
+</div>
+<div>
+<h3>Why the parts are shaped this way</h3>
+<ul>
+<li><b>Images become 64 tokens</b> (an 8 × 8 grid, each covering 0.8″), so attention can link a target token to the part of the stamp where its image sits.</li>
+<li><b>Metadata is one token</b> from a small MLP, not image pixels: seeing, noise, which bands are present, which visit triggered and how many days later each band was taken. There is no token-type embedding; the transformer tells the scalar token apart by its content.</li>
+<li><b>Dense attention</b> beat the structured mask in the 2 × 3 study (validation loss 0.285 vs 0.304 with the ResNet), so every token attends to every token. Absent image slots (N &lt; 4) are removed with the padding mask.</li>
+<li><b>N separately</b>: the number of targets changes with N, so N is chosen first and the matching slots are switched on.</li>
+</ul>
+</div>
+</div>
+</div></section>
+
+<section class="band" id="tokens"><div class="wrap">
+<h2>The 15 target tokens</h2>
+<p>Images are ordered by arrival time, so image 0 is always first and has no delay. Positions are arcseconds east and north of the crop centre (the detection). Each token is standardised with the training-set mean and spread. An unlensed SN fills only image 0, with log<sub>10</sub>|μ| = 0.</p>
+<table class="stack">
+<thead><tr><th>Slot</th><th>x (″ east)</th><th>y (″ north)</th><th>log<sub>10</sub>|μ|</th><th>log<sub>10</sub> Δt (days after image 0)</th><th>Present when</th></tr></thead>
+<tbody>
+<tr><td>Image 0</td><td>token 1</td><td>token 2</td><td>token 3</td><td>none (0 by definition)</td><td>always</td></tr>
+<tr><td>Image 1</td><td>token 4</td><td>token 5</td><td>token 6</td><td>token 7</td><td>N ≥ 2</td></tr>
+<tr><td>Image 2</td><td>token 8</td><td>token 9</td><td>token 10</td><td>token 11</td><td>N ≥ 3</td></tr>
+<tr><td>Image 3</td><td>token 12</td><td>token 13</td><td>token 14</td><td>token 15</td><td>N = 4</td></tr>
+</tbody></table>
+</div></section>
+
+<section class="band z" id="budget"><div class="wrap">
+<h2>Parameter budget</h2>
+<p>Counted from the model as built for the alert data (30 scalars). One training example is 12 × 32 × 32 = 12,288 pixel values plus 30 scalars, but only 1–4 of the 6 bands are filled, so about 2,000–8,000 values are non-zero. The training set has about 1.2 million examples.</p>
+<table>
+<thead><tr><th>Part</th><th>What it is</th><th class="n">Parameters</th></tr></thead>
+<tbody>
+<tr><td>ResNet stamp encoder</td><td>convolution + 6 residual blocks, plus position embedding</td><td class="n">2,798,016</td></tr>
+<tr><td>Scalar MLP</td><td>30 → 256 → 256</td><td class="n">73,728</td></tr>
+<tr><td>Transformer</td><td>6 layers × 789,760</td><td class="n">4,738,560</td></tr>
+<tr><td>θ embedding and noise head</td><td>value, id, flag, noise MLP, output layer</td><td class="n">137,217</td></tr>
+<tr><td>N head</td><td>LayerNorm, 256 → 256 → 4</td><td class="n">67,332</td></tr>
+<tr><th>Total</th><th></th><th class="n">7,814,853</th></tr>
+</tbody></table>
+</div></section>
+
+<section class="band" id="files"><div class="wrap">
+<h2>Where each stage lives</h2>
+<table class="stack">
+<thead><tr><th>Stage</th><th>Code</th><th>Output</th></tr></thead>
+<tbody>
+<tr><td>Draw systems, light curves</td><td><code>run_sim.py</code>, <code>config/lensed_snia_slsim.toml</code>, <code>config/snia_bayesn_volumetric.toml</code></td><td>light curves per shard</td></tr>
+<tr><td>Host catalogue</td><td><code>simulations/scripts/make_slsim_lens_table.py --hosts</code></td><td><code>data/host_population/skypy_sn_hosts*.csv</code></td></tr>
+<tr><td>Scene, render, alert</td><td><code>run_images.py --mode alert</code>, <code>imaging.alert_stamps</code></td><td><code>results/*_peak/shard_NNNN/alert_*</code></td></tr>
+<tr><td>Batch jobs</td><td><code>simulations/scripts/submit_peak_stamps.sh</code> (MODE=alert)</td><td>1,425 lensed + 540 unlensed shards</td></tr>
+<tr><td>Prepare</td><td><code>simformer/scripts/train_simformer.py prepare --selection alert</code></td><td><code>simformer/results/alert/data.npz</code></td></tr>
+<tr><td>Model</td><td><code>src/jolteon_lightcurvelynx/simformer.py</code></td><td></td></tr>
+<tr><td>Train, evaluate, compare</td><td><code>simformer/scripts/train_simformer.py</code>, <code>simformer/scripts/submit_simformer_study.sh</code></td><td><code>simformer/results/alert/&lt;tag&gt;/</code></td></tr>
+</tbody></table>
+</div></section>
+
+<script>
+{
+const esc=s=>s;
+function box(x,y,w,h,lines,cls){
+  let s=`<rect class="b ${cls||''}" x="${x}" y="${y}" width="${w}" height="${h}" rx="4"/>`;
+  lines.forEach((t,i)=>{s+=`<text x="${x+12}" y="${y+21+i*17}" class="${i?'':'h'}">${esc(t)}</text>`});
+  return s;
+}
+function ar(pts,cls){return `<polyline class="ar ${cls||''}" points="${pts}" marker-end="url(#${cls==='co'?'ah2':'ah'})"/>`}
+function label(x,y,name,sub){return `<text x="${x}" y="${y}" class="g">${name}</text>`+(sub||[]).map((t,i)=>`<text x="${x}" y="${y+19+i*15}" class="m">${t}</text>`).join('')}
+const defs=`<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1240e0"/></marker></defs>`;
+
+/* ---------- simulation pipeline ---------- */
+const zones=[[0,400],[400,500],[500,610],[610,740],[740,890],[890,1000],[1000,1110]];
+let p=defs+zones.map(([a,b],i)=>i%2?'':`<rect class="zone" x="0" y="${a}" width="1100" height="${b-a}"/>`).join('');
+p+=label(16,34,'Draw systems',['run_sim.py']);
+p+=label(16,434,'Light curves',['run_sim.py']);
+p+=label(16,534,'Build the scene',['imaging.build_scene']);
+p+=label(16,644,'Render visits',['run_images.py','--mode alert']);
+p+=label(16,776,'Detect the alert',['imaging.alert_stamps']);
+p+=label(16,924,'Save each shard',['2,000 / 5,000 systems']);
+p+=label(16,1034,'Prepare',['train_simformer.py','prepare']);
+p+=box(190,20,430,74,['Lens from the SLSim table','1,528 lenses: z_l, z_s, θ_E; SIE + shear + κ sheet',"drawn by SN Ia rate, reweighted to Arendse's (z_l, z_s, θ_E)"],'l');
+p+=box(190,124,430,74,['Source position','uniform inside the caustic + pseudo-caustic','area ≈ π θ_E²'],'l');
+p+=box(190,228,430,74,['caustics lens solver','2–4 images, each with x, y, μ, Δt','unsolvable systems dropped and logged'],'l');
+p+=box(654,20,430,74,['Unlensed redshift','volumetric SN Ia rate R(z) dV_c/dz / (1 + z)','0.01 ≤ z ≤ 1.05'],'u');
+p+=box(654,124,430,74,['No lens','N = 1, μ = 1, Δt = 0','only target: the SN position'],'u');
+p+=box(190,320,894,60,['BayeSN G26x SN Ia, both classes','θ ~ N(0,1), δM, host A_V ~ Exp, R_V in [1.2, 6]; t0 and sky position uniform over the survey; Milky Way dust SFD × 0.86']);
+p+=ar('405,94 405,122','co')+ar('405,198 405,226','co')+ar('405,302 405,318')+ar('869,94 869,122')+ar('869,198 869,318');
+p+=box(190,418,894,64,['lightcurvelynx × Rubin OpSim baseline v5.3.7 (10 years, ugrizy)','flux of every image at every visit: μ_i × F_SN(t − Δt_i); bands outside rest 2800–18500 Å dropped; phase −10 to +85 rest-frame days']);
+p+=ar('637,380 637,416');
+p+=box(190,518,280,74,['Lens galaxy light','SLSim Sersic profile, u–y mags'],'l');
+p+=box(497,518,290,74,['Host from the SkyPy catalogue','∝ M*^0.74, |Δz| &lt; 0.05, moved to z','lensed: at z_s, ray-traced (to z 1.6)']);
+p+=box(814,518,270,74,['SN position in the host',"drawn from the host's own",'Sersic profile (Re, n, q, φ)']);
+p+=ar('637,482 637,516');
+p+=box(190,628,196,84,['Prefilter','noise-free blended','S/N ≥ 3 visits only']);
+p+=box(412,628,210,84,['Science','64 × 64 px at 0.2″; Moffat','β 4.765, FWHM = seeing','Poisson + sky + read + dark']);
+p+=box(648,628,210,84,['Template','coadd of 20 visits','FWHM = 20th pct seeing','(no SN)']);
+p+=box(884,628,200,84,['Difference','science − K ⋆ template','K: fitted 15 × 15 kernel','rendered 4 visits at a time']);
+p+=ar('637,592 637,612 288,612 288,626')+ar('386,670 410,670')+ar('858,670 882,670');
+p+=`<polyline class="ar" points="517,712 517,726 960,726 960,714" marker-end="url(#ah)"/><text x="560" y="722" class="m">minus the matched template</text>`;
+p+=box(190,760,360,74,['PSF matched filter on the difference','S/N map = (D ⋆ P) / √(V ⋆ P²)','hit: ≥ 5σ within 1 FWHM of any SN image']);
+p+=box(576,760,230,74,['Trigger','first visit in time with a hit','(any band, any image)']);
+p+=box(832,760,252,74,['Alert visits kept',"trigger + each other band's",'first visit ≤ 5 days after']);
+p+=ar('1034,712 1034,746 370,746 370,758')+ar('550,797 574,797')+ar('806,797 830,797');
+p+=`<rect class="b u" x="190" y="846" width="360" height="28" rx="4" style="stroke-dasharray:3 3"/><text x="202" y="865" class="m">no hit in any visit: metadata only, passes = false</text>`;
+p+=box(190,906,290,74,['alert_metadata.parquet','every drawn system + passes flag','trigger band, MJD, S/N, rest phase']);
+p+=box(506,906,310,74,['alert_stamps.npz (passing only)','science, template, difference per band','+ MJD, seeing, zp, sky, S/N, image fluxes']);
+p+=box(842,906,242,74,['Yield','lensed 750,911 of 2.85M (26.3%)','unlensed 475,543 of 2.7M (17.6%)'],'k');
+p+=ar('958,834 958,890 661,890 661,904');
+p+=box(190,1016,290,74,['Crop','32 × 32 px (6.4″) centred on','the trigger detection (det_x, det_y)']);
+p+=box(506,1016,310,74,['Network inputs','12 channels: asinh(stamp / σ_sky)','30 scalars (5 per band); θ: 15 tokens']);
+p+=box(842,1016,242,74,['data.npz','1,226,454 systems','shuffled once (seed 12345)'],'k');
+p+=ar('661,980 661,1014')+ar('480,1053 504,1053')+ar('816,1053 840,1053');
+document.getElementById('pipe').innerHTML=p;
+
+/* ---------- network ---------- */
+let n=defs;
+n+=box(20,40,200,92,['Stamps 12 × 32 × 32','(difference, template) × ugrizy','asinh(stamp / σ_sky)','missing bands = 0']);
+n+=box(20,176,200,92,['Scalars (30)','per band: present, seeing,','log σ_sky, is_trigger,','days after trigger']);
+n+=box(20,330,200,92,['θ tokens (15)','unknown: z + σε (noised)','known: clean (conditions)','standardised per token'],'l');
+n+=box(20,450,200,58,['Noise level σ','log-uniform 10⁻³ to 15'],'l');
+n+=box(260,40,250,160,['ResNet encoder','conv 3×3, 12 → 64 · 32×32','2 × ResBlock 64 · 32×32','ResBlock 64 → 128, stride 2 · 16×16','ResBlock 128 · 16×16','ResBlock 128 → 256, stride 2 · 8×8','ResBlock 256 · 8×8','8×8 grid → 64 tokens + position emb.']);
+n+=box(260,216,250,54,['Scalar MLP','30 → 256 → 256: 1 token']);
+n+=box(260,330,250,178,['θ embedding (d = 256), summed','value: Linear(z_t · c_in)','+ variable id (15 learned)','+ condition flag (unknown / known)','+ noise: Fourier(log σ) → MLP','c_in = 1/√(1 + σ²) on unknowns'],'l');
+n+=ar('220,86 258,86')+ar('220,243 258,243')+ar('220,376 258,376','co')+ar('220,479 258,479','co');
+/* token columns */
+n+=`<rect class="b" x="550" y="40" width="150" height="230" rx="4"/>`;
+for(let i=0;i<8;i++)n+=`<rect class="tok" x="562" y="${100+i*18}" width="126" height="12" rx="2"/>`;
+n+=`<text x="562" y="61" class="h">65 observation</text><text x="562" y="78">tokens</text><text x="562" y="262" class="m">64 image + 1 scalar</text>`;
+n+=`<rect class="b l" x="550" y="330" width="150" height="178" rx="4"/>`;
+for(let i=0;i<4;i++)n+=`<rect class="tok" x="562" y="${402+i*18}" width="126" height="12" rx="2" style="opacity:${i?0.18:0.35}"/>`;
+n+=`<text x="562" y="351" class="h">15 θ tokens</text><text x="562" y="368">one per target</text><text x="562" y="385" class="m">absent images masked</text>`;
+n+=`<text x="550" y="532" class="m">80 tokens × 256 values</text>`;
+n+=ar('510,120 548,120')+ar('510,243 548,243')+ar('510,419 548,419','co');
+/* transformer */
+n+=box(740,40,190,468,['Transformer × 6','pre-norm, 8 heads','d = 256, FF 1024, GELU','dense: all tokens attend','to all tokens','padding mask drops','absent image slots']);
+for(let i=0;i<6;i++)n+=`<rect class="tok" x="756" y="${180+i*52}" width="158" height="38" rx="3"/><text x="768" y="${204+i*52}" class="m">layer ${i+1}: attention + MLP</text>`;
+n+=ar('700,155 738,155')+ar('700,419 738,419','co');
+/* heads */
+n+=`<polyline class="ar" points="625,40 625,22 1065,22 1065,108" marker-end="url(#ah)"/><text x="760" y="16" class="m">encoder tokens, before the transformer</text>`;
+n+=box(970,110,190,92,['N head','mean-pool 65 obs tokens','LN → 256 → GELU → 4','p(N = 1, 2, 3, 4)']);
+n+=box(970,330,190,92,['Noise head','LN → Linear → ε̂','one number per θ token','(θ outputs only)'],'l');
+n+=ar('930,376 968,376','co');
+n+=box(970,452,190,92,['Training loss','mean (ε̂ − ε)² on unknown,','present tokens','+ 0.5 × cross-entropy(N)']);
+n+=ar('1065,422 1065,450')+`<polyline class="ar" points="1160,156 1172,156 1172,498 1162,498" marker-end="url(#ah)"/>`;
+/* inference row */
+n+=`<line x1="20" y1="570" x2="1160" y2="570" stroke="currentColor" stroke-opacity=".25"/><text x="20" y="595" class="g">At inference</text>`;
+const inf=[['Choose N','sample the N head','or fix it'],['Switch on slots','images > N removed;','optionally clamp known θ'],['Start from noise','z ~ N(0, 15²)','for unknown tokens'],['Reverse SDE','256 Euler–Maruyama steps,','network called each step'],['Unstandardise','x, y (″), log10|μ|, log10 Δt','repeat: 500 draws = posterior']];
+inf.forEach((t,i)=>{const x=20+i*230;n+=box(x,608,210,74,t.map(s=>s.replace('>','&gt;')),i>1&&i<4?'l':'');if(i<4)n+=ar(`${x+210},645 ${x+228},645`)});
+document.getElementById('net').innerHTML=n;
+}
+</script>
+</body>
+</html>
