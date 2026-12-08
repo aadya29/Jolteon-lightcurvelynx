@@ -2,7 +2,7 @@
 
 Simulation-based inference on peak-epoch postage stamps: the number of SN images N, and per image the
 position, magnification and time delay, with calibrated posteriors; the same model separates lensed from
-unlensed. Design, decisions and every result are in [simformer/NOTES.md](../LENSED_SN_SBI_NOTES.md);
+unlensed. Design, decisions and every result are in [simformer/NOTES.md](NOTES.md);
 this page is the map.
 
 ## Code
@@ -12,7 +12,7 @@ this page is the map.
 | `src/jolteon_lightcurvelynx/simformer.py` | data preparation, encoders (cnn / vit / resnet), attention masks, model, sampler |
 | `simformer/scripts/train_simformer.py` | `prepare`, `train`, `evaluate`, `compare` subcommands |
 | `simformer/scripts/submit_simformer_study.sh` | Slurm chain: prepare, one GPU job per variant, compare |
-| `simulations/scripts/submit_peak_stamps.sh` | the simulations that feed it (see [SIMULATIONS.md](SIMULATIONS.md)) |
+| `simulations/scripts/submit_peak_stamps.sh` | the simulations that feed it (see [SIMULATIONS.md](../simulations/README.md)) |
 
 ```bash
 python simformer/scripts/train_simformer.py prepare --shards simulations/results/lensed_snia_slsim_peak simulations/results/snia_bayesn_volumetric_peak \

@@ -1,7 +1,7 @@
 # Simulations
 
-Lensed and unlensed SN light curves and images. Design and every check: [simulations/DESIGN_NOTES.md](../DESIGN_NOTES.md);
-populations and cadence choices for the SBI data: [simformer/NOTES.md](../LENSED_SN_SBI_NOTES.md) section 2;
+Lensed and unlensed SN light curves and images. Design and every check: [simulations/DESIGN_NOTES.md](DESIGN_NOTES.md);
+populations and cadence choices for the SBI data: [simformer/NOTES.md](../simformer/NOTES.md) section 2;
 setup: [CLUSTER_SETUP.md](../CLUSTER_SETUP.md).
 
 | Path | What |

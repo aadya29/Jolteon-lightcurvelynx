@@ -30,7 +30,7 @@ SELDON_MODEL_DIR=/path/to/seldon_model python seldon/scripts/seldon_lensed_probe
 ## Results (365-day baseline, as-trained `min_points=32`)
 
 Lensed vs unlensed, 5-fold cross-validated AUC, gradient-boosted probe. "zmatched" subsamples unlensed to
-the lensed redshift histogram inside each family. Full tables: [auc_vs_k_minpts32.md](seldon/auc_vs_k_minpts32.md).
+the lensed redshift histogram inside each family. Full tables: [auc_vs_k_minpts32.md](docs/auc_vs_k_minpts32.md).
 
 | k detections | encodable | SELDON features (zmatched) | light-curve summaries | both |
 |---:|---:|---:|---:|---:|
@@ -39,7 +39,7 @@ the lensed redshift histogram inside each family. Full tables: [auc_vs_k_minpts3
 | 10 | 0.93 | 0.81 | 0.75 | 0.84 |
 | 20 | 0.98 | 0.87 | 0.79 | 0.87 |
 
-![AUC vs k](seldon/auc_vs_k.png)
+![AUC vs k](docs/auc_vs_k.png)
 
 - SELDON's latent overtakes plain light-curve summaries at k of about 3 (zmatched) to 5 (all alerts).
 - Lowering `min_points` from 32 to 16 or 8 barely changes the AUC; it mainly recovers alerts that were too

@@ -3,7 +3,7 @@
 What was simulated, what the network sees, how the network is built, and every decision made along the
 way, with the reason for each. Started 2026-11-25; status as of 2026-11-26 02:00 CST. Background on the
 underlying pipeline (lens population, caustics, BayeSN, OpSim, image rendering) is in
-[simulations/DESIGN_NOTES.md](simulations/DESIGN_NOTES.md); setup in [CLUSTER_SETUP.md](CLUSTER_SETUP.md).
+[simulations/DESIGN_NOTES.md](../simulations/DESIGN_NOTES.md); setup in [CLUSTER_SETUP.md](../CLUSTER_SETUP.md).
 
 ## 1. Goal
 
@@ -235,7 +235,7 @@ Slurm job, so `srun` from it creates steps inside that job (4 tasks) instead of 
 
 ## 9. Open questions and next steps
 
-To do next time (tracked in [TODO.md](TODO.md), "Next time: peak-stamp dataset and Simformer"):
+To do next time (tracked in [TODO.md](../TODO.md), "Next time: peak-stamp dataset and Simformer"):
 - S/N cut on the first light-curve point with S/N > 5, instead of near peak.
 - Realistic unlensed host galaxies, matching the lensed hosts' SLSim population.
 - Microlensing.

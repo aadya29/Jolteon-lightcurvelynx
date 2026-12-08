@@ -3,6 +3,7 @@ name = "jolteon-lightcurvelynx"
 version = "0.1.0"
 description = "Lensed and unlensed transient light curves and images (lightcurvelynx + caustics + BayeSN + OpSim), configured hyrax-style"
 readme = "README.md"
+license = {text = "MIT"}
 requires-python = ">=3.11"
 # Install lightcurvelynx from the submodule FIRST (pip install -e ./lightcurvelynx): it is the
 # caustics-lens branch of a fork, not the PyPI release. See CLUSTER_SETUP.md.

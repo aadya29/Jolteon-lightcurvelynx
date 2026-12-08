@@ -275,7 +275,7 @@ SLSim facts established from its source and from running it:
 
 ## 7. Open items
 
-The working to-do list, including new features (Rubin-like photometry, microlensing, millilensing), is [TODO.md](TODO.md). The items below are kept for the record.
+The working to-do list, including new features (Rubin-like photometry, microlensing, millilensing), is [TODO.md](../TODO.md). The items below are kept for the record.
 
 1. **Run SALT2, BayeSN, core-collapse and lensed on the full OpSim baseline** (the file is downloaded and verified); update the notebooks (survey-window check, add the E(B-V) distribution).
 2. **Lens table.** Done for z_s 0.1-1.5 (300 realizations, 30 deg^2, `data/lens_population/slsim_lensed_snia_rates.csv`). The z_s > 1.5 stratum was stopped (it would get zero weight under the Arendse target). To smooth the reweighted distributions (effective sample 109), add realizations to this stratum with a new `--seed0` and recombine; to reach theta_E < 0.25", lower `--min-sep`.
