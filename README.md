@@ -37,6 +37,25 @@ python simulations/scripts/run_one_lensed_sn.py --min-snr 5 --min-images 2 --min
 
 Large outputs (`results/`, `*/results/`, `logs/`, OpSim and dust data) are git-ignored. What's next: [TODO.md](TODO.md).
 
+## Temporary structures
+
+Left in place while the microlensing core-collapse array (Slurm job 13063712, `cc_micro`) is still running;
+they will change or go away once it finishes:
+
+- `results/<name>` symlinks (`cc_alerts`, `lensed_cc_slsim_peak`, `lensed_cc_slsim_micro_peak`,
+  `lensed_snia_slsim_peak`, `lensed_snia_slsim_micro_peak`, `snia_bayesn_volumetric_peak`,
+  `sn_cc_v19_volumetric_peak`, `microlensing_pilot`): the real folders now live in `simulations/results/`;
+  the links keep the pending array tasks working. To be deleted.
+- `scripts/submit_peak_stamps.sh`: copy of `simulations/scripts/submit_peak_stamps.sh` at its old path, for the
+  same reason. To be deleted (untracked).
+- `lensed_cc_slsim_micro_peak`, `lensed_cc_slsim_peak` and `sn_cc_v19_volumetric_peak` are themselves symlinks to
+  `/scratch/aadyaa2/jolteon_results/` (purged; copy back what must be kept).
+- `results/snia`, `results/sn_cc`, `results/snia_bayesn_volumetric`: legacy default outputs of `run_sim.py`,
+  kept because the configs, tests and notebooks point at them.
+- `data/cosmos_real/` and `data/host_population/` are untracked (9 GB and 87 MB).
+- Planned: move the production populations out of the `results/` links entirely and update the SELDON and
+  Simformer paths (they already read `simulations/results/`).
+
 ## Licence
 
 MIT, see [LICENSE](LICENSE). Third-party components keep their own licences: BayeSN G26x model files (MIT, from
